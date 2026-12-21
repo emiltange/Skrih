@@ -1,9 +1,9 @@
 const notes = [
   {
     title: 'README',
-    content: `# Welcome to NitroBison
+    content: `# Welcome to Skrih
 
-NitroBison is your offline-first Markdown workspace for connected notes and projects. Write in plain text, read formatted pages, and explore the links between your ideas. Your personal notes work without an account and stay on this device unless you explicitly export or synchronize them.
+Skrih is your offline-first Markdown workspace for connected notes and projects. Write in plain text, read formatted pages, and explore the links between your ideas. Your personal notes work without an account and stay on this device unless you explicitly export or synchronize them.
 
 ## Start here
 

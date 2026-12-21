@@ -103,7 +103,7 @@ export function createApp({ staticDir }) {
       if (res.destroyed || res.writableEnded) return;
       if (res.headersSent) { res.destroy(); return; }
       const status = error.status || 500;
-      if (status === 500) console.error('NitroBison request failed:', error);
+      if (status === 500) console.error('Skrih request failed:', error);
       if ([400, 414].includes(status)) res.setHeader('Connection', 'close');
       req.resume();
       json(req, res, status, { error: error.status ? error.message : 'The server could not complete this request.' });

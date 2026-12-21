@@ -12,8 +12,8 @@ async function fixture(t) {
   const staticDir = join(root, 'dist');
   await mkdir(join(staticDir, 'assets'), { recursive: true });
   for (const [path, content] of [
-    ['index.html', '<!doctype html><title>NitroBison</title>'],
-    ['app.js', 'console.log("NitroBison");'],
+    ['index.html', '<!doctype html><title>Skrih</title>'],
+    ['app.js', 'console.log("Skrih");'],
     ['assets/app-AbCd1234.js', 'export const app = true;'],
     ['assets/diagram-XyZ98765.js', 'export const diagram = true;'],
     ['assets/draft.js', 'export const draft = true;'],

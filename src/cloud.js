@@ -223,7 +223,7 @@ function serializeSnapshot(snapshot) {
   return text;
 }
 
-// NitroBison's own public Web client ID, prefilled in the Android app so users don't paste one.
+// Skrih's own public Web client ID, prefilled in the Android app so users don't paste one.
 export const BUILT_IN_GOOGLE_CLIENT_ID = '84815850154-l667appih6ovgl241je31iouqqiiqp7o.apps.googleusercontent.com';
 const isAndroidApp = () => globalThis.Capacitor?.isNativePlatform?.() === true && globalThis.Capacitor.getPlatform?.() === 'android';
 
@@ -235,9 +235,9 @@ async function androidGoogleToken(clientId) {
     await GoogleSignIn.initialize({ clientId, scopes: GOOGLE_SCOPE.split(' ') });
     result = await GoogleSignIn.signIn();
   } catch (error) {
-    throw failure(error?.code === 'SIGN_IN_CANCELED' ? 'Google sign-in was cancelled.' : `Google sign-in failed: ${error?.message || 'unknown error'}. Check that NitroBison's Android OAuth client exists for this app.`, 'CLOUD_AUTH');
+    throw failure(error?.code === 'SIGN_IN_CANCELED' ? 'Google sign-in was cancelled.' : `Google sign-in failed: ${error?.message || 'unknown error'}. Check that Skrih's Android OAuth client exists for this app.`, 'CLOUD_AUTH');
   }
-  if (!result?.accessToken) throw failure('Google did not grant Drive access. Reconnect and allow access to NitroBison files.', 'CLOUD_AUTH');
+  if (!result?.accessToken) throw failure('Google did not grant Drive access. Reconnect and allow access to Skrih files.', 'CLOUD_AUTH');
   // The plugin reports neither lifetime nor granted scopes; ask Google instead of assuming them (POST keeps the token out of URLs).
   let info;
   try {
@@ -297,7 +297,7 @@ function googleConnection(request, disconnect, connected) {
     const response = await request(`${DRIVE}?${new URLSearchParams({ q: query, fields: 'items(id),nextPageToken', maxResults: '2' })}`);
     const result = await response.json();
     if (!Array.isArray(result.items)) throw failure('Google returned an invalid file listing.', 'CLOUD_DATA');
-    if (result.items.length > 1 || result.nextPageToken) throw failure('Multiple cloud folders or vault.json files exist for NitroBison. Download all copies in Drive and resolve duplicates manually before reconnecting; nothing was overwritten.', 'CLOUD_CONFLICT');
+    if (result.items.length > 1 || result.nextPageToken) throw failure('Multiple cloud folders or vault.json files exist for Skrih. Download all copies in Drive and resolve duplicates manually before reconnecting; nothing was overwritten.', 'CLOUD_CONFLICT');
     return result.items.length ? validId(result.items[0].id) : null;
   }
   const folder = () => find("trashed = false and title = 'Herd' and mimeType = 'application/vnd.google-apps.folder' and properties has { key='herd' and value='vault-v1' and visibility='PRIVATE' }");
@@ -559,7 +559,7 @@ export function downloadVault(value) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `nitrobison-vault-${new Date().toISOString().slice(0, 10)}.json`;
+  anchor.download = `skrih-vault-${new Date().toISOString().slice(0, 10)}.json`;
   anchor.hidden = true;
   document.body.append(anchor);
   anchor.click();

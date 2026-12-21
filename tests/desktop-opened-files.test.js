@@ -12,7 +12,7 @@ test('opened files keep only existing Markdown and text files from argv', async 
   await writeFile(path.join(dir, 'notes.txt'), 'plain');
   await writeFile(path.join(dir, 'photo.png'), 'x');
   await mkdir(path.join(dir, 'folder.md'));
-  const argv = ['C:\\Program Files\\NitroBison\\NitroBison.exe', '--allow-file-access-from-files', path.join(dir, 'Plan.md'), 'notes.txt', path.join(dir, 'photo.png'), path.join(dir, 'folder.md'), path.join(dir, 'missing.md')];
+  const argv = ['C:\\Program Files\\Skrih\\Skrih.exe', '--allow-file-access-from-files', path.join(dir, 'Plan.md'), 'notes.txt', path.join(dir, 'photo.png'), path.join(dir, 'folder.md'), path.join(dir, 'missing.md')];
   assert.deepEqual(await readOpenedFiles(argv, dir), [{ name: 'Plan.md', content: '# Plan' }, { name: 'notes.txt', content: 'plain' }]);
 });
 

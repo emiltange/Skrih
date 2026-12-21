@@ -10,9 +10,9 @@ const bytes = Buffer.from('installer bytes');
 const sha = createHash('sha256').update(bytes).digest('hex');
 const release = (version, asset = {}) => ({
   tag_name: `v${version}`,
-  assets: [{ name: `NitroBison-${version}-android.apk` }, {
-    name: `NitroBison-${version}-windows-x64-setup.exe`,
-    browser_download_url: `https://github.com/emiltange/Skrih/releases/download/v${version}/NitroBison-${version}-windows-x64-setup.exe`,
+  assets: [{ name: `Skrih-${version}-android.apk` }, {
+    name: `Skrih-${version}-windows-x64-setup.exe`,
+    browser_download_url: `https://github.com/emiltange/Skrih/releases/download/v${version}/Skrih-${version}-windows-x64-setup.exe`,
     digest: `sha256:${sha}`, size: bytes.length, ...asset,
   }],
 });

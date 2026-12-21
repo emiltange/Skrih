@@ -12,7 +12,7 @@ export async function registerOffline(onStatus = () => {}) {
   try {
     const registration = await navigator.serviceWorker.register('/sw.js');
     const report = () => {
-      if (registration.waiting) onStatus('Update downloaded. Close all NitroBison tabs and app windows, then reopen. Your notes stay on this device.');
+      if (registration.waiting) onStatus('Update downloaded. Close all Skrih tabs and app windows, then reopen. Your notes stay on this device.');
       else if (registration.active) onStatus('Ready offline');
       else onStatus('Preparing offline files…');
     };
@@ -27,14 +27,14 @@ export async function registerOffline(onStatus = () => {}) {
 }
 
 export async function installApp() {
-  if (window.nitrobisonDesktop?.isDesktop) return 'NitroBison is running as a desktop app. The interface and diagrams are bundled for offline use. Browser notes use a separate profile: export a JSON backup from the browser, then restore it here. Updates are manual; download and install a newer release without deleting app data.';
-  if (android()) return 'NitroBison is running as an Android app. The interface and diagrams are bundled for offline use. Notes stay on this device: keep JSON backups from Settings → Import & export before uninstalling. Updates are manual; install a newer APK over this one.';
-  if (window.matchMedia('(display-mode: standalone)').matches) return 'NitroBison is already running as an installed app.';
+  if (window.nitrobisonDesktop?.isDesktop) return 'Skrih is running as a desktop app. The interface and diagrams are bundled for offline use. Browser notes use a separate profile: export a JSON backup from the browser, then restore it here. Updates are manual; download and install a newer release without deleting app data.';
+  if (android()) return 'Skrih is running as an Android app. The interface and diagrams are bundled for offline use. Notes stay on this device: keep JSON backups from Settings → Import & export before uninstalling. Updates are manual; install a newer APK over this one.';
+  if (window.matchMedia('(display-mode: standalone)').matches) return 'Skrih is already running as an installed app.';
   if (prompt) {
     await prompt.prompt();
     const { outcome } = await prompt.userChoice;
     prompt = undefined;
-    return outcome === 'accepted' ? 'NitroBison was installed.' : 'Installation cancelled. Your notes remain on this device.';
+    return outcome === 'accepted' ? 'Skrih was installed.' : 'Installation cancelled. Your notes remain on this device.';
   }
-  return 'Use your browser’s Install app menu (Chrome/Edge), or Add to Dock / Add to Home Screen (Safari). Installation requires HTTPS or localhost. Open NitroBison once online and wait for “Ready offline” before disconnecting.';
+  return 'Use your browser’s Install app menu (Chrome/Edge), or Add to Dock / Add to Home Screen (Safari). Installation requires HTTPS or localhost. Open Skrih once online and wait for “Ready offline” before disconnecting.';
 }

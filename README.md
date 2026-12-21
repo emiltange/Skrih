@@ -1,14 +1,14 @@
-# NitroBison
+# Skrih
 
 Offline-first Markdown workspace for connected notes, projects and graphs. Notes stay on your device unless you choose to sync them to Google Drive or OneDrive.
 
 ## Download
 
-**[⬇ Download NitroBison for Windows (x64)](https://github.com/emiltange/Skrih/releases/latest/download/NitroBison-1.7.0-windows-x64-setup.exe)**. Older versions are on the [releases page](https://github.com/emiltange/Skrih/releases). Run it and pick an install folder. You don't need to install Node.js or run a server. From 1.6.14 on, newer versions install from **Settings → About → Check for updates**. To read Markdown or text files in NitroBison, right-click one → **Open with** → **Choose another app** → **NitroBison** → **Always**.
+**[⬇ Download Skrih for Windows (x64)](https://github.com/emiltange/Skrih/releases/latest/download/Skrih-1.7.1-windows-x64-setup.exe)**. Older versions are on the [releases page](https://github.com/emiltange/Skrih/releases). Run it and pick an install folder. You don't need to install Node.js or run a server. From 1.6.14 on, newer versions install from **Settings → About → Check for updates**. To read Markdown or text files in Skrih, right-click one → **Open with** → **Choose another app** → **Skrih** → **Always**.
 
 The installer isn't code-signed yet (signing through SignPath is being set up), so Windows SmartScreen may warn you. Choose **More info → Run anyway**.
 
-**[⬇ Download NitroBison for Android (APK)](https://github.com/emiltange/Skrih/releases/latest/download/NitroBison-1.7.0-android.apk)**. Open the APK on your phone and allow installs from that source. Later versions install over it and keep your notes.
+**[⬇ Download Skrih for Android (APK)](https://github.com/emiltange/Skrih/releases/latest/download/Skrih-1.7.1-android.apk)**. Open the APK on your phone and allow installs from that source. Later versions install over it and keep your notes.
 
 ## Run from source
 

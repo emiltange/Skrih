@@ -16,9 +16,9 @@ function shutdown() {
 process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);
 server.on('error', error => {
-  console.error(`NitroBison could not listen: ${error.message}`);
+  console.error(`Skrih could not listen: ${error.message}`);
   process.exitCode = 1;
 });
 server.listen(port, process.env.HOST || '0.0.0.0', () => {
-  console.log(`NitroBison listening on ${process.env.HOST || '0.0.0.0'}:${server.address().port}`);
+  console.log(`Skrih listening on ${process.env.HOST || '0.0.0.0'}:${server.address().port}`);
 });

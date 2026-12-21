@@ -384,7 +384,7 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 }
 @media (prefers-reduced-motion: reduce) { .fb-dialog, .fb-dialog::backdrop { transition-duration: 1ms; } }
 
-/* NitroBison home: recent projects and storage, with the editor left intact. */
+/* Skrih home: recent projects and storage, with the editor left intact. */
 .workspace-shell.is-home { grid-template-columns: 58px minmax(0, 1fr); }
 .is-home .main-workspace { grid-column: 2 / -1; background: var(--canvas); }
 .is-home .sidebar, .is-home .context-panel, .is-home .topbar-brand > [data-action="sidebar"] { display: none; }

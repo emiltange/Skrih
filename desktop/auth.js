@@ -163,7 +163,7 @@ export async function authorize(config, { openExternal, signal } = {}) {
         'X-Content-Type-Options': 'nosniff',
         Connection: 'close',
       });
-      response.end(status === 200 ? 'Authorization received. You can close this tab and return to NitroBison.' : 'Authorization could not complete. Return to NitroBison and reconnect.');
+      response.end(status === 200 ? 'Authorization received. You can close this tab and return to Skrih.' : 'Authorization could not complete. Return to Skrih and reconnect.');
     };
     server.on('request', (request, response) => {
       const fail = message => {
@@ -222,7 +222,7 @@ export async function authorize(config, { openExternal, signal } = {}) {
         if (reject) stopCallback(callbackError);
       }
     });
-    timer = setTimeout(() => controller.abort(failure('Cloud sign-in timed out. Reconnect from NitroBison.')), AUTH_TIMEOUT_MS);
+    timer = setTimeout(() => controller.abort(failure('Cloud sign-in timed out. Reconnect from Skrih.')), AUTH_TIMEOUT_MS);
     signal?.addEventListener('abort', cancel, { once: true });
     if (signal?.aborted) cancel();
     const auth = new URL(provider.authorize);
@@ -239,7 +239,7 @@ export async function authorize(config, { openExternal, signal } = {}) {
     if (!controller.signal.aborted) {
       Promise.resolve().then(() => {
         if (!controller.signal.aborted && !received) return openExternal(auth.href);
-      }).catch(() => stopCallback(failure('The system browser could not open. Reconnect from NitroBison.')));
+      }).catch(() => stopCallback(failure('The system browser could not open. Reconnect from Skrih.')));
     }
     const code = await callback;
     await closeListener();

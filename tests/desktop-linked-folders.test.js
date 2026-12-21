@@ -54,10 +54,10 @@ test('first binding never takes over a different or identical unowned file', asy
 test('external edits block updates, renames and deletion without losing the user file', async t => {
   const { root, profile, bindings } = await fixture(t);
   await syncLinkedFolders(snapshot(), bindings, profile);
-  await fs.writeFile(path.join(root, 'Welcome.md'), 'edited outside NitroBison');
+  await fs.writeFile(path.join(root, 'Welcome.md'), 'edited outside Skrih');
   for (const value of [snapshot([note({ content: 'new' })]), snapshot([note({ title: 'Renamed' })]), snapshot([])]) {
     await assert.rejects(syncLinkedFolders(value, bindings, profile), /conflict|changed|external/i);
-    assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), 'edited outside NitroBison');
+    assert.equal(await fs.readFile(path.join(root, 'Welcome.md'), 'utf8'), 'edited outside Skrih');
   }
   await assert.rejects(fs.stat(path.join(root, 'Renamed.md')), { code: 'ENOENT' });
 });
@@ -458,7 +458,7 @@ test('existing Markdown files are offered for import once, then adopted unchange
   const [second] = await restarted.syncLinkedFolders(snapshot(imported), bindings, profile);
   assert.equal(second.unowned, undefined);
   for (const [name, content] of Object.entries(files)) assert.equal(await fs.readFile(path.join(root, name), 'utf8'), content);
-  // Adopted files are owned now: edits and deletions in NitroBison reach them.
+  // Adopted files are owned now: edits and deletions in Skrih reach them.
   await syncLinkedFolders(snapshot([note(), { ...imported[2], content: 'edited' }]), bindings, profile);
   assert.equal(await fs.readFile(path.join(root, 'Plain.md'), 'utf8'), 'edited');
   await assert.rejects(fs.stat(path.join(root, 'Bom.md')));

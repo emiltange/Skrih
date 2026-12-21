@@ -1,8 +1,8 @@
 {
-  "name": "nitrobison-markdown",
-  "version": "1.7.0",
+  "name": "skrih-markdown",
+  "version": "1.7.1",
   "description": "Offline-first Markdown workspace with connected notes, graphs and optional cloud sync.",
-  "author": "NitroBison contributors",
+  "author": "Skrih contributors",
   "main": "desktop/main.js",
   "private": true,
   "type": "module",
@@ -46,7 +46,7 @@
   },
   "build": {
     "appId": "org.nitrobison.app",
-    "productName": "NitroBison",
+    "productName": "Skrih",
     "directories": {
       "output": "release",
       "buildResources": "desktop/icons"
@@ -67,7 +67,7 @@
     "win": {
       "target": "nsis",
       "icon": "desktop/icons/icon.ico",
-      "artifactName": "NitroBison-${version}-windows-${arch}-setup.${ext}"
+      "artifactName": "Skrih-${version}-windows-${arch}-setup.${ext}"
     },
     "nsis": {
       "oneClick": false,

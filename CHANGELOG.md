@@ -1,5 +1,11 @@
 # Changelog
 
+## Skrih 1.7.1
+
+- **Renamed to Skrih throughout:** the app, its window and dialogs, the installer (`Skrih-1.7.1-windows-x64-setup.exe`), the Android app label and APK, the web app manifest, backup and export file names, and the documentation.
+- **Your notes stay where they are:** the app identifier, the data folder (`%APPDATA%\NitroBison` on Windows), browser storage, the Android package and the `nitrobison-list` / `nitrobison-properties` blocks inside notes keep their names, so this installs over 1.7.0 and opens the same notes.
+- **Updating from 1.7.0:** **Check for updates** works; the release carries one extra copy of the installer under the old file name for that purpose. A taskbar pin made before 1.7.1 points at the old program file and needs re-pinning.
+
 ## NitroBison 1.7.0
 
 - **New look, shown as Skrih:** cream paper in light and warm charcoal in dark, with one orange accent. The icon rail, sidebar and note details are floating panels on the canvas, menus and the toast are translucent glass, and page titles are set in a serif. The wordmark, tab title and AI label say Skrih; the installer, app data and file names keep the NitroBison name for now.

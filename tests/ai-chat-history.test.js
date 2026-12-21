@@ -16,17 +16,17 @@ test('ChatGPT-style page history and Pill Drop history stay strictly separated a
   const storage = memoryStorage();
   const store = createChatHistoryStore({ storage, workspaceId: 'ws-alpha' });
 
-  const pageThread = store.appendTurn('page', null, { role: 'user', content: 'Draft Q4 OKRs for NitroBison' });
+  const pageThread = store.appendTurn('page', null, { role: 'user', content: 'Draft Q4 OKRs for Skrih' });
   store.appendTurn('page', pageThread.id, { role: 'assistant', content: '# Q4 OKRs\n- Ship dual history' });
 
-  const pillThread = store.appendTurn('pill', null, { role: 'user', content: 'Summarize Welcome to NitroBison', contextLabel: 'Welcome to NitroBison' });
+  const pillThread = store.appendTurn('pill', null, { role: 'user', content: 'Summarize Welcome to Skrih', contextLabel: 'Welcome to Skrih' });
   store.appendTurn('pill', pillThread.id, { role: 'assistant', content: 'It introduces notes, links and local storage.' });
 
   assert.equal(store.listThreads('page').length, 1);
   assert.equal(store.listThreads('pill').length, 1);
-  assert.equal(store.listThreads('page')[0].title, 'Draft Q4 OKRs for NitroBison');
-  assert.equal(store.listThreads('pill')[0].title, 'Summarize Welcome to NitroBison');
-  assert.equal(store.listThreads('pill')[0].contextLabel, 'Welcome to NitroBison');
+  assert.equal(store.listThreads('page')[0].title, 'Draft Q4 OKRs for Skrih');
+  assert.equal(store.listThreads('pill')[0].title, 'Summarize Welcome to Skrih');
+  assert.equal(store.listThreads('pill')[0].contextLabel, 'Welcome to Skrih');
   assert.notEqual(store.getActiveThread('page')?.id, store.getActiveThread('pill')?.id);
 
   // Reload from same storage: both channels retain their own conversations independently
@@ -34,7 +34,7 @@ test('ChatGPT-style page history and Pill Drop history stay strictly separated a
   assert.equal(reloaded.getActiveThread('page')?.messages.length, 2);
   assert.equal(reloaded.getActiveThread('page')?.messages[1].content, '# Q4 OKRs\n- Ship dual history');
   assert.equal(reloaded.getActiveThread('pill')?.messages.length, 2);
-  assert.equal(reloaded.getActiveThread('pill')?.messages[0].content, 'Summarize Welcome to NitroBison');
+  assert.equal(reloaded.getActiveThread('pill')?.messages[0].content, 'Summarize Welcome to Skrih');
 });
 
 test('each channel supports multiple talks, switching active talk, starting a fresh talk, and deleting talks without affecting the other channel', () => {
@@ -94,7 +94,7 @@ test('Full AI Chat sidebar lists both Full AI chats and Page (Ask AI) talks and 
   const store = createChatHistoryStore({ storage, workspaceId: 'ws-unified' });
   const fullTalk = store.appendTurn('page', null, { role: 'user', content: 'Full chat architecture roadmap' });
   store.appendTurn('page', fullTalk.id, { role: 'assistant', content: 'Roadmap outline.' });
-  const pageTalk = store.appendTurn('pill', null, { role: 'user', content: 'Summarize Welcome page', contextLabel: 'Welcome to NitroBison' });
+  const pageTalk = store.appendTurn('pill', null, { role: 'user', content: 'Summarize Welcome page', contextLabel: 'Welcome to Skrih' });
   store.appendTurn('pill', pageTalk.id, { role: 'assistant', content: 'Welcome summary.' });
 
   let renderedHtml = '';
@@ -108,7 +108,7 @@ test('Full AI Chat sidebar lists both Full AI chats and Page (Ask AI) talks and 
     storage,
     getSettings: () => ({ endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'llama3.2', apiKey: '' }),
     getVisibleNotes: () => [],
-    getContext: () => ({ workspaceId: 'ws-unified', workspaceName: 'Unified Vault', viewLabel: 'NitroBison AI', activeNote: null, notes: [] }),
+    getContext: () => ({ workspaceId: 'ws-unified', workspaceName: 'Unified Vault', viewLabel: 'Skrih AI', activeNote: null, notes: [] }),
     icon: name => `[${name}]`,
   });
 
@@ -118,7 +118,7 @@ test('Full AI Chat sidebar lists both Full AI chats and Page (Ask AI) talks and 
   assert.match(renderedHtml, /Page talks · Ask AI \(1\)/);
   assert.match(renderedHtml, /Full chat architecture roadmap/);
   assert.match(renderedHtml, /Summarize Welcome page/);
-  assert.match(renderedHtml, /Welcome to NitroBison/);
+  assert.match(renderedHtml, /Welcome to Skrih/);
 });
 
 test('Ask AI support widget persists expanded reading view preference in storage', () => {

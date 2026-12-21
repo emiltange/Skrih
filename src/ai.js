@@ -103,7 +103,7 @@ function validateMessages(messages) {
 
 export function formatChatContext({ workspaceName = 'Personal workspace', viewLabel = 'Workspace', folder = null, activeNote = null, notes = [] } = {}) {
   const lines = [
-    'You are NitroBison AI, a calm, concise assistant inside the user’s offline-first Markdown workspace.',
+    'You are Skrih AI, a calm, concise assistant inside the user’s offline-first Markdown workspace.',
     'Answer in clear Markdown. Reference relevant workspace notes by title when helpful, and never invent notes that are not in the workspace context below.',
     `Workspace: ${String(workspaceName || 'Personal workspace').slice(0, 120)}`,
     `Current screen: ${String(viewLabel || 'Workspace').slice(0, 80)}${folder !== null && folder !== undefined ? ` · Folder: ${folder || 'Private pages'}` : ''}`,

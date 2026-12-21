@@ -224,7 +224,7 @@ function folderSavingDescription(folder) {
   const link = deviceFolderLinks().find(item => item.folder === folder);
   if (!link) return 'No folder selected.';
   if (link.status === 'selected') return 'Location reference only. Enable Markdown saving to create files here.';
-  if (link.status === 'error') return 'Folder save failed. Your notes remain in NitroBison; retry or choose another folder.';
+  if (link.status === 'error') return 'Folder save failed. Your notes remain in Skrih; retry or choose another folder.';
   if (link.status === 'pending') return 'Saving Markdown files…';
   const provider = link.provider === 'google' ? 'Google Drive' : link.provider === 'onedrive' ? 'OneDrive' : 'Local folder';
   return `${provider}${link.provider === 'google' && link.accountType === 'business' ? ' EA' : ''} · Folder connected · ${link.fileCount} Markdown files${link.manualService ? ' · service label selected manually' : ''}. Cloud uploads depend on your desktop sync client.`;
@@ -388,7 +388,7 @@ function buildShell() {
       view,
       workspaceId: workspace?.id || 'personal',
       workspaceName: workspace?.name || 'Personal workspace',
-      viewLabel: view === 'home' ? 'Home' : view === 'views' ? `Task views (${collectionPreferences.layout})` : view === 'graph' ? 'Knowledge graph' : view === 'folder' ? 'Folder overview' : view === 'ai-chat' ? 'NitroBison AI' : 'Notes',
+      viewLabel: view === 'home' ? 'Home' : view === 'views' ? `Task views (${collectionPreferences.layout})` : view === 'graph' ? 'Knowledge graph' : view === 'folder' ? 'Folder overview' : view === 'ai-chat' ? 'Skrih AI' : 'Notes',
       folder: folderFilter,
       activeNote: view === 'note' ? currentNote() : null,
       notes: visibleNotes(),
@@ -985,7 +985,7 @@ function renderFolderPage() {
       <h2 class="fb-heading" id="folder-location-heading">Folder on this device</h2>
       <div class="folder-location-choice"><output id="folder-directory-path" aria-labelledby="folder-location-heading">${preference.directory ? html(preference.directory) : 'No device folder selected'}</output><div class="folder-location-actions"><button class="fb-btn fb-btn--secondary" data-action="folder-directory">${preference.directory ? 'Change' : 'Choose'} device folder</button>${preference.directory ? `${nativeDesktop ? `<button class="fb-btn fb-btn--secondary" data-action="folder-directory-open">Open folder</button><button class="fb-btn fb-btn--secondary" data-action="folder-saving" data-folder="${html(folderFilter)}">${preference.directorySync ? 'Disable' : 'Enable'} Markdown saving</button><button class="fb-btn fb-btn--text" data-action="folder-path" data-folder="${html(folderFilter)}">Folder details</button>` : ''}<button class="fb-btn fb-btn--text" data-action="folder-directory-clear">Clear location</button>` : ''}</div></div>
       <p class="fb-meta">${nativeDesktop ? html(folderSavingDescription(folderFilter)) : 'Only the folder name is saved. Browser selection does not write or import files.'}</p>
-      ${nativeDesktop ? '<p class="fb-meta">Notes remain recoverable in NitroBison. Enabled folders receive Markdown files after saves. External edits cause a conflict rather than a blind overwrite; no files are automatically imported. Your desktop sync client handles cloud transfers.</p>' : ''}
+      ${nativeDesktop ? '<p class="fb-meta">Notes remain recoverable in Skrih. Enabled folders receive Markdown files after saves. External edits cause a conflict rather than a blind overwrite; no files are automatically imported. Your desktop sync client handles cloud transfers.</p>' : ''}
     </section>
     <footer class="folder-page-footer"><p>${overview.note ? 'Overview saved in this folder’s README.md.' : 'Add an overview to give this folder a Markdown frontpage.'} Banners chosen here are private to you on this device.</p><div><button class="fb-btn fb-btn--secondary" data-action="folder-banner">${banner ? 'Change' : 'Attach'} banner</button>${banner ? '<button class="fb-btn fb-btn--text" data-action="folder-remove-banner">Remove banner</button>' : ''}${!readonly() ? `<button class="fb-btn fb-btn--secondary" data-action="new-note">${icon('plus')}New note</button>` : ''}<button class="fb-btn fb-btn--secondary" data-action="folder-graph" data-folder="${html(folderFilter || '')}">${icon('graph')}Linked graph</button></div></footer>`;
   const body = $('#folder-overview-body');
@@ -1350,7 +1350,7 @@ function confirmAction(title, text, label, action) {
 function folderDialog(folder = null, project = false, parent = null) {
   let directory = folder === null ? null : workspace.folderPreferences[folder]?.directory;
   let directoryChanged = false;
-  const modal = showDialog(project ? 'New project' : folder === null ? 'New folder' : 'Manage folder', 'Folders', `<form id="folder-form" class="dialog-form"><label class="fb-field">${project ? 'Project name' : 'Folder path in vault'}<input name="path" required maxlength="500" placeholder="${project ? 'New beginnings' : 'Projects/Ideas'}" value="${html(folder || '')}" /></label><p class="fb-body">${project ? 'A project is a top-level folder in this vault. Existing notes and other projects will not be moved.' : 'Use a slash for a nested folder, such as Projects/Ideas. Renaming moves all notes inside the vault.'}</p>${nativeDesktop ? `<div class="fb-field">${folder === null ? 'Create inside this folder (optional override)' : 'Markdown folder on this laptop (optional)'}<output id="new-folder-directory" class="local-path">${html(directory || (folder === null ? 'App data / Markdown (default)' : 'No local folder selected'))}</output><button type="button" class="fb-btn fb-btn--secondary" id="pick-new-folder-directory">${folder === null ? 'Choose parent folder' : 'Choose local folder'}</button><span class="fb-meta">${folder === null ? 'Without a selected parent, your folder is created inside NitroBison app data / Markdown. Choosing a parent creates your vault folder path inside it instead. Markdown saving is enabled in either location.' : 'Choosing a new path enables Markdown writes when you save this form.'} Existing unrelated files are kept; no automatic import. Old location-only links need explicit enabling in Show folder path.</span></div><label class="fb-field">Folder service<select name="directoryService">${directoryServiceOptions(folder === null ? '' : workspace.folderPreferences[folder]?.directoryService)}</select><span class="fb-meta">Optional label when your desktop client cannot be detected; not cloud sign-in.</span></label>` : ''}<div class="form-actions">${folder !== null ? '<button type="button" class="fb-btn fb-btn--secondary" id="remove-folder">Delete folder and notes</button>' : ''}<button class="fb-btn fb-btn--primary">${project ? 'Create project' : folder === null ? 'Create folder' : 'Rename folder'}</button></div></form>`);
+  const modal = showDialog(project ? 'New project' : folder === null ? 'New folder' : 'Manage folder', 'Folders', `<form id="folder-form" class="dialog-form"><label class="fb-field">${project ? 'Project name' : 'Folder path in vault'}<input name="path" required maxlength="500" placeholder="${project ? 'New beginnings' : 'Projects/Ideas'}" value="${html(folder || '')}" /></label><p class="fb-body">${project ? 'A project is a top-level folder in this vault. Existing notes and other projects will not be moved.' : 'Use a slash for a nested folder, such as Projects/Ideas. Renaming moves all notes inside the vault.'}</p>${nativeDesktop ? `<div class="fb-field">${folder === null ? 'Create inside this folder (optional override)' : 'Markdown folder on this laptop (optional)'}<output id="new-folder-directory" class="local-path">${html(directory || (folder === null ? 'App data / Markdown (default)' : 'No local folder selected'))}</output><button type="button" class="fb-btn fb-btn--secondary" id="pick-new-folder-directory">${folder === null ? 'Choose parent folder' : 'Choose local folder'}</button><span class="fb-meta">${folder === null ? 'Without a selected parent, your folder is created inside Skrih app data / Markdown. Choosing a parent creates your vault folder path inside it instead. Markdown saving is enabled in either location.' : 'Choosing a new path enables Markdown writes when you save this form.'} Existing unrelated files are kept; no automatic import. Old location-only links need explicit enabling in Show folder path.</span></div><label class="fb-field">Folder service<select name="directoryService">${directoryServiceOptions(folder === null ? '' : workspace.folderPreferences[folder]?.directoryService)}</select><span class="fb-meta">Optional label when your desktop client cannot be detected; not cloud sign-in.</span></label>` : ''}<div class="form-actions">${folder !== null ? '<button type="button" class="fb-btn fb-btn--secondary" id="remove-folder">Delete folder and notes</button>' : ''}<button class="fb-btn fb-btn--primary">${project ? 'Create project' : folder === null ? 'Create folder' : 'Rename folder'}</button></div></form>`);
   if (folder === null && parent) $('input[name="path"]', modal).value = `${parent}/`;
   $('#pick-new-folder-directory', modal)?.addEventListener('click', () => void run(async () => { const selectedPath = await chooseDirectory(); if (selectedPath !== null) { directory = selectedPath; directoryChanged = true; $('#new-folder-directory', modal).textContent = directory; } }));
   $('#folder-form', modal).addEventListener('submit', event => {
@@ -1414,7 +1414,7 @@ function settingsDialog(section = 'overview', page = null) {
         'Ensure your OpenAI API project has active billing or claimed Pro/Business API credits.',
         'Click <b>Use OpenAI preset</b> below to fill the endpoint and recommended model (<code>gpt-6.1-sol</code>, or enter <code>gpt-6-astra</code> / <code>gpt-6-luna</code>), paste your API key, and click <b>Apply AI settings</b>.',
       ],
-      note: nativeDesktop ? 'Runs through the native desktop bridge with no browser CORS limits.' : 'If your browser blocks cross-origin error responses on OpenAI, verify your key/credits or use the NitroBison desktop app.',
+      note: nativeDesktop ? 'Runs through the native desktop bridge with no browser CORS limits.' : 'If your browser blocks cross-origin error responses on OpenAI, verify your key/credits or use the Skrih desktop app.',
     },
     claude: {
       label: 'Claude (Anthropic)',
@@ -1426,7 +1426,7 @@ function settingsDialog(section = 'overview', page = null) {
         'Click <b>Use Claude preset</b> below to fill Anthropic’s OpenAI-compatible endpoint and model (<code>claude-haiku-5-5</code> or <code>claude-opus-5-5</code>).',
         'Paste your Anthropic API key and click <b>Apply AI settings</b>.',
       ],
-      note: nativeDesktop ? 'Runs directly via the native desktop bridge.' : 'Anthropic’s OpenAI-compatibility endpoint may block direct browser CORS requests; use the NitroBison desktop app if the browser reports a network/CORS error.',
+      note: nativeDesktop ? 'Runs directly via the native desktop bridge.' : 'Anthropic’s OpenAI-compatibility endpoint may block direct browser CORS requests; use the Skrih desktop app if the browser reports a network/CORS error.',
     },
     gemini: {
       label: 'Gemini (Google)',
@@ -1502,7 +1502,7 @@ function settingsDialog(section = 'overview', page = null) {
       </div>
     </section>
     <section class="settings-section" data-settings-panel="connections" hidden>
-      <header class="settings-section-head"><div class="settings-heading"><h3 class="fb-heading">Cloud sync</h3><span class="fb-pill">Personal workspace only</span></div><p>Sync the whole Personal workspace to your own Google Drive or OneDrive. Nothing uploads until you press Sync, and sign-in lasts until you close NitroBison.</p></header>
+      <header class="settings-section-head"><div class="settings-heading"><h3 class="fb-heading">Cloud sync</h3><span class="fb-pill">Personal workspace only</span></div><p>Sync the whole Personal workspace to your own Google Drive or OneDrive. Nothing uploads until you press Sync, and sign-in lasts until you close Skrih.</p></header>
       <div class="settings-group">${storage.map(item => `<div class="settings-row"><div><b>${html(item.label)}</b>${item.folderReferences.map(path => `<p class="local-path">${html(path)}</p>`).join('')}</div><span class="settings-state">${html(stateLabel(item.state))}</span></div>`).join('')}</div>
       <div class="settings-row settings-row--bare"><div><b>Provider</b></div><div class="view-switch settings-pills" role="group" aria-label="Cloud provider">${[['google', 'Google Drive'], ['onedrive', 'OneDrive']].map(([id, label]) => `<button type="button" data-provider-choice="${id}" aria-pressed="false">${label}</button>`).join('')}</div></div>
       <form id="cloud-form" class="dialog-form">
@@ -1514,8 +1514,8 @@ function settingsDialog(section = 'overview', page = null) {
       </form>
       <div class="cloud-connected"><p class="fb-body" id="cloud-state"></p><div class="form-actions"><button class="fb-btn fb-btn--primary" id="sync-cloud" disabled>${readonly() ? 'Refresh read-only vault' : 'Sync personal vault'}</button><button class="fb-btn fb-btn--secondary" id="disconnect-cloud" ${!cloudConnection ? 'disabled' : ''}>Disconnect</button></div></div>
       <div class="settings-guides">
-        <details class="cloud-setup-guide"><summary>Simplest option: a synced desktop folder</summary><ol>${nativeDesktop ? '<li>Install and sign in to the Google Drive or OneDrive desktop client with your own personal account.</li><li>Create a notes directory inside its synced folder.</li><li>Open a NitroBison folder → Show folder path → Choose local folder, or Enable Markdown saving for an old path reference.</li><li>Create a note. Check Folder connected and the .md file in Explorer. Your desktop client handles uploads; NitroBison does not claim it has verified a cloud upload.</li>' : '<li>Ask your host for the correct public OAuth client ID, or register your own app using the provider guide below.</li><li>Google: External audience, your Gmail in Test users while Testing, Web client with this exact origin.</li><li>OneDrive: personal Microsoft accounts, SPA callback shown below, tenant consumers.</li><li>Connect and verify the folder, then choose Sync personal vault. A saved client ID alone is not a connection.</li>'}</ol><p>Desktop folder saving needs no OAuth registration. Hosted/web account sync uses the separate provider steps. Neither workflow makes an employer-owned business drive private.</p></details>
-        <details id="google-setup" class="cloud-setup-guide"><summary><img class="provider-logo" src="/google-drive.svg" alt="" width="20" height="20" />Set up Google Drive access</summary><p>${nativeDesktop ? 'Use a desktop/public-client registration, not a Web or SPA client. Sign-in opens your system browser and returns through a temporary loopback callback. Existing browser notes do not move automatically: export a JSON backup there and restore it here first.' : 'One person registers an app for this NitroBison address, then copies its public client ID above. An ordinary cloud sign-in is not enough on its own. If someone hosts NitroBison for you, ask them for the client ID.'}</p><ol>
+        <details class="cloud-setup-guide"><summary>Simplest option: a synced desktop folder</summary><ol>${nativeDesktop ? '<li>Install and sign in to the Google Drive or OneDrive desktop client with your own personal account.</li><li>Create a notes directory inside its synced folder.</li><li>Open a Skrih folder → Show folder path → Choose local folder, or Enable Markdown saving for an old path reference.</li><li>Create a note. Check Folder connected and the .md file in Explorer. Your desktop client handles uploads; Skrih does not claim it has verified a cloud upload.</li>' : '<li>Ask your host for the correct public OAuth client ID, or register your own app using the provider guide below.</li><li>Google: External audience, your Gmail in Test users while Testing, Web client with this exact origin.</li><li>OneDrive: personal Microsoft accounts, SPA callback shown below, tenant consumers.</li><li>Connect and verify the folder, then choose Sync personal vault. A saved client ID alone is not a connection.</li>'}</ol><p>Desktop folder saving needs no OAuth registration. Hosted/web account sync uses the separate provider steps. Neither workflow makes an employer-owned business drive private.</p></details>
+        <details id="google-setup" class="cloud-setup-guide"><summary><img class="provider-logo" src="/google-drive.svg" alt="" width="20" height="20" />Set up Google Drive access</summary><p>${nativeDesktop ? 'Use a desktop/public-client registration, not a Web or SPA client. Sign-in opens your system browser and returns through a temporary loopback callback. Existing browser notes do not move automatically: export a JSON backup there and restore it here first.' : 'One person registers an app for this Skrih address, then copies its public client ID above. An ordinary cloud sign-in is not enough on its own. If someone hosts Skrih for you, ask them for the client ID.'}</p><ol>
           <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a>. Create or select a project, then find <b>APIs &amp; Services → Library</b> and enable <b>Google Drive API</b>.</li>
           <li>Open <b>Google Auth Platform</b>. Complete <b>Branding</b> with an app name and contact email. For a personal Gmail account, choose an <b>External</b> audience and add your Google email under <b>Test users</b> while testing. <b>Internal</b> is for users in your own Google Workspace organization.</li>
           <li>Under <b>Data Access</b>, request <code>https://www.googleapis.com/auth/drive.file</code> plus <code>openid profile email</code>. File access stays app-authorized; identity metadata distinguishes personal accounts from Workspace EA.</li>
@@ -1524,8 +1524,8 @@ function settingsDialog(section = 'overview', page = null) {
           <li>Press <b>Connect account</b>, ${nativeDesktop ? 'complete sign-in in your system browser' : 'allow the sign-in popup'}, and choose your Google account. Then press <b>Sync personal vault</b> to merge your notes. Nothing uploads just because you connect.</li>
         </ol><p>Work/Workspace accounts may need an administrator to approve this app. Testing is not the same as publishing an app for everyone.</p></details>
         <details id="onedrive-setup" class="cloud-setup-guide" hidden><summary><img class="provider-logo" src="/onedrive.svg" alt="" width="20" height="20" />Set up OneDrive access</summary><ol>
-          <li>Open <a href="https://entra.microsoft.com/" target="_blank" rel="noopener noreferrer">Microsoft Entra admin center</a>, then <b>App registrations → New registration</b>. If you cannot register an app, ask your administrator or NitroBison host to do this part.</li>
-          <li>Name it <b>NitroBison</b>. Personal Microsoft accounts are the documented target for this permission. Choose <b>Personal Microsoft accounts only</b> for that setup, or <b>Accounts in any organizational directory and personal Microsoft accounts</b> for a mixed registration. Work/school sign-in does not guarantee app-folder access; Microsoft's documentation conflicts.</li>
+          <li>Open <a href="https://entra.microsoft.com/" target="_blank" rel="noopener noreferrer">Microsoft Entra admin center</a>, then <b>App registrations → New registration</b>. If you cannot register an app, ask your administrator or Skrih host to do this part.</li>
+          <li>Name it <b>Skrih</b>. Personal Microsoft accounts are the documented target for this permission. Choose <b>Personal Microsoft accounts only</b> for that setup, or <b>Accounts in any organizational directory and personal Microsoft accounts</b> for a mixed registration. Work/school sign-in does not guarantee app-folder access; Microsoft's documentation conflicts.</li>
           <li>In <b>Authentication → Add a platform</b>, select ${nativeDesktop ? '<b>Mobile and desktop applications</b> on the <b>same Entra application</b> used by the web client. Add <code class="setup-value">http://localhost</code> as the system-browser loopback redirect; the app chooses a temporary port. A different application ID uses a different OneDrive app folder.' : `<b>Single-page application</b>, not Web. Add this exact redirect URI: <code class="setup-value">${html(location.origin)}/oauth-callback.html</code>If the portal rejects an HTTP <code>127.0.0.1</code> callback, ask your host to register it using Microsoft's documented manifest procedure. Do not change hostnames without backing up your local notes: <code>localhost</code> has separate storage.`}</li>
           <li>In <b>API permissions → Add a permission → Microsoft Graph → Delegated permissions</b>, add <code>Files.ReadWrite.AppFolder</code>. Do not choose Application permissions or create a client secret. Your organization may require administrator consent.</li>
           <li>Return to the app's <b>Overview</b> and copy its <b>Application (client) ID</b> into the field above. Set the tenant to <code>consumers</code> for personal-only, <code>common</code> for a mixed registration, or your Directory (tenant) ID for a single organization. Work/school app-folder sync is unverified and may be blocked by tenant policy.</li>
@@ -1556,9 +1556,9 @@ function settingsDialog(section = 'overview', page = null) {
       </div>
     </section>
     <section class="settings-section" data-settings-panel="about" hidden>
-      <header class="settings-section-head"><h3 class="fb-heading">About</h3><p>${nativeDesktop ? 'The interface is bundled for offline use. Browser notes use a different profile: export a JSON backup there and restore it here.' : 'Install NitroBison for a focused window and offline access after caching completes.'} Keep external backups before removing app data.</p></header>
+      <header class="settings-section-head"><h3 class="fb-heading">About</h3><p>${nativeDesktop ? 'The interface is bundled for offline use. Browser notes use a different profile: export a JSON backup there and restore it here.' : 'Install Skrih for a focused window and offline access after caching completes.'} Keep external backups before removing app data.</p></header>
       <div class="settings-group">
-        <div class="settings-row"><div><b>NitroBison ${APP_VERSION}</b><p id="update-status" role="status">${nativeDesktop ? 'Checks GitHub for a newer version.' : 'Runs in your browser.'}</p></div><button type="button" class="fb-btn fb-btn--secondary" id="check-updates">Check for updates</button></div>
+        <div class="settings-row"><div><b>Skrih ${APP_VERSION}</b><p id="update-status" role="status">${nativeDesktop ? 'Checks GitHub for a newer version.' : 'Runs in your browser.'}</p></div><button type="button" class="fb-btn fb-btn--secondary" id="check-updates">Check for updates</button></div>
         ${nativeDesktop ? '' : `<div class="settings-row"><div><b>Install the app</b><p>Get a focused window and offline access.</p></div><button class="fb-btn fb-btn--secondary" data-action="install">${icon('download')}Installation help</button></div>`}
       </div>
     </section>
@@ -1571,7 +1571,7 @@ function settingsDialog(section = 'overview', page = null) {
     const status = $('#update-status', modal);
     const button = event.currentTarget;
     const step = button.dataset.step;
-    const ready = version => { button.dataset.step = 'install'; button.textContent = 'Restart to update'; status.textContent = `NitroBison ${version} is downloaded. Restart to finish; your notes stay as they are.`; };
+    const ready = version => { button.dataset.step = 'install'; button.textContent = 'Restart to update'; status.textContent = `Skrih ${version} is downloaded. Restart to finish; your notes stay as they are.`; };
     button.disabled = true;
     try {
       if (step === 'install') {
@@ -1591,9 +1591,9 @@ function settingsDialog(section = 'overview', page = null) {
       const found = nativeDesktop?.checkUpdate ? await nativeDesktop.checkUpdate() : { supported: false };
       if (found.supported) {
         if (!found.available) status.textContent = `You're up to date (${APP_VERSION}).`;
-        else if (!found.ready) status.textContent = `NitroBison ${found.version} is still being published. Try again in a few minutes.`;
+        else if (!found.ready) status.textContent = `Skrih ${found.version} is still being published. Try again in a few minutes.`;
         else if (found.downloaded) ready(found.version);
-        else { button.dataset.step = 'download'; button.dataset.version = found.version; button.textContent = `Update to ${found.version}`; status.textContent = `NitroBison ${found.version} is available.`; }
+        else { button.dataset.step = 'download'; button.dataset.version = found.version; button.textContent = `Update to ${found.version}`; status.textContent = `Skrih ${found.version} is available.`; }
         return;
       }
       const response = await fetch('https://api.github.com/repos/emiltange/Skrih/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
@@ -1602,7 +1602,7 @@ function settingsDialog(section = 'overview', page = null) {
       const latest = String(release.tag_name).replace(/^v/, '');
       const releaseUrl = /^https:\/\/github\.com\//.test(release.html_url) ? release.html_url : 'https://github.com/emiltange/Skrih/releases/latest';
       status.innerHTML = latest.localeCompare(APP_VERSION, undefined, { numeric: true }) > 0
-        ? `NitroBison ${html(latest)} is available. <a href="${html(releaseUrl)}" target="_blank" rel="noopener noreferrer">Download it from GitHub</a>.`
+        ? `Skrih ${html(latest)} is available. <a href="${html(releaseUrl)}" target="_blank" rel="noopener noreferrer">Download it from GitHub</a>.`
         : `You're up to date (${html(APP_VERSION)}).`;
     } catch (error) {
       status.textContent = step === 'download' ? `The download failed: ${error.message} Try again.` : `Could not check for updates: ${error.message}`;
@@ -1972,7 +1972,7 @@ async function restoreBackup(event) {
   await run(async () => {
     const snapshot = JSON.parse(await file.text());
     confirmAction('Restore this backup?', 'This replaces the current vault. A recovery backup is kept on this device, and a download of the current vault will be made first.', 'Back up and restore', async () => {
-      download(`nitrobison-before-restore-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await workspace.exportSnapshot(), null, 2), 'application/json');
+      download(`skrih-before-restore-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await workspace.exportSnapshot(), null, 2), 'application/json');
       await workspace.replaceSnapshot(snapshot);
       drafts.clear(); selected = null; lastRendered = null; folderFilter = null; creationFolder = null; renderChrome(); syncRoute(); notice('Backup restored.');
     });
@@ -2151,9 +2151,9 @@ async function handleClick(event) {
   else if (action === 'import-md') $('#markdown-files').click();
   else if (action === 'import-folder') $('#markdown-folder').click();
   else if (action === 'restore') $('#backup-file').click();
-  else if (action === 'backup') await run(async () => { download(`nitrobison-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await workspace.exportSnapshot(), null, 2), 'application/json'); notice('JSON backup downloaded.'); });
+  else if (action === 'backup') await run(async () => { download(`skrih-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(await workspace.exportSnapshot(), null, 2), 'application/json'); notice('JSON backup downloaded.'); });
   else if (action === 'export-vault') await run(exportMarkdownFolder);
-  else if (action === 'install') await run(async () => { const message = await installApp(); if (message) showDialog('Keep your ideas close', nativeDesktop ? 'Desktop installation' : 'Install NitroBison', `<p class="fb-body">${html(message)}</p>${nativeDesktop ? '<p class="fb-notice">Notes stay in the NitroBison application profile, not the selected folder. Keep JSON backups before reinstalling or removing app data.</p>' : '<p class="fb-body">Chrome or Edge: open the browser menu and choose Install NitroBison or Install this page as an app. Safari on iPhone/iPad: Share → Add to Home Screen. Safari on Mac: File → Add to Dock.</p><p class="fb-notice">Offline use is available after the app has finished caching. Keep backups: uninstalling or clearing browser data can remove local notes.</p>'}`); });
+  else if (action === 'install') await run(async () => { const message = await installApp(); if (message) showDialog('Keep your ideas close', nativeDesktop ? 'Desktop installation' : 'Install Skrih', `<p class="fb-body">${html(message)}</p>${nativeDesktop ? '<p class="fb-notice">Notes stay in the Skrih application profile, not the selected folder. Keep JSON backups before reinstalling or removing app data.</p>' : '<p class="fb-body">Chrome or Edge: open the browser menu and choose Install Skrih or Install this page as an app. Safari on iPhone/iPad: Share → Add to Home Screen. Safari on Mac: File → Add to Dock.</p><p class="fb-notice">Offline use is available after the app has finished caching. Keep backups: uninstalling or clearing browser data can remove local notes.</p>'}`); });
 }
 function handleKeyboard(event) {
   const summary = event.target.closest('.tree-folder > summary');
@@ -2213,7 +2213,7 @@ async function start() {
     void syncDeviceFolders();
     registerOffline(message => { if (message) notice(message); });
   } catch (error) {
-    $('#app').innerHTML = `<main class="startup"><img src="/logo.png" alt="NitroBison" width="64" height="64" /><h1>Your ideas are still yours.</h1><p role="alert">We couldn’t open the local vault. ${html(error.message)}</p><p>Check that browser storage is enabled and there is free space on this device. Existing data has not been deliberately cleared.</p><button class="fb-btn fb-btn--primary" id="retry-start">Try again</button></main>`;
+    $('#app').innerHTML = `<main class="startup"><img src="/logo.png" alt="Skrih" width="64" height="64" /><h1>Your ideas are still yours.</h1><p role="alert">We couldn’t open the local vault. ${html(error.message)}</p><p>Check that browser storage is enabled and there is free space on this device. Existing data has not been deliberately cleared.</p><button class="fb-btn fb-btn--primary" id="retry-start">Try again</button></main>`;
     $('#retry-start').addEventListener('click', () => location.reload());
   }
 }

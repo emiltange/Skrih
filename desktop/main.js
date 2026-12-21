@@ -14,7 +14,7 @@ import { downloadUpdate, INSTALL_ARGS, pickUpdate, RELEASES_API } from './update
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
 app.enableSandbox();
-app.setName('NitroBison');
+app.setName('Skrih');
 // Keep this profile and app origin stable across upgrades; never borrow a browser profile.
 app.setPath('userData', resolve(app.commandLine.getSwitchValue('user-data-dir') || join(app.getPath('appData'), 'NitroBison')));
 app.setAppUserModelId('org.nitrobison.app');
@@ -77,7 +77,7 @@ async function queueOpenedFiles(argv, cwd) {
 async function createWindow() {
   const darkTheme = nativeTheme.shouldUseDarkColors;
   const win = new BrowserWindow({
-    width: 1360, height: 900, minWidth: 390, minHeight: 540, title: 'NitroBison',
+    width: 1360, height: 900, minWidth: 390, minHeight: 540, title: 'Skrih',
     backgroundColor: darkTheme ? '#141311' : '#f3f2ee', icon: join(app.getAppPath(), 'dist/icon-512.png'), show: true,
     ...(windowsTitlebar ? { titleBarStyle: 'hidden', titleBarOverlay: { color: darkTheme ? '#141311' : '#f3f2ee', symbolColor: darkTheme ? '#f2efe9' : '#1d1c1a', height: titlebarHeight } } : {}),
     webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false },
@@ -96,17 +96,17 @@ async function createWindow() {
   win.webContents.on('will-attach-webview', event => event.preventDefault());
   win.webContents.on('will-prevent-unload', () => {
     installOnQuit = null; // the quit was cancelled, so a later ordinary close must not install
-    void dialog.showMessageBox(win, { type: 'warning', title: 'Your notes need saving', message: 'NitroBison is staying open to protect unsaved changes.', detail: 'Wait for saving to finish, or retry the failed save before closing the app.', buttons: ['Keep editing'] });
+    void dialog.showMessageBox(win, { type: 'warning', title: 'Your notes need saving', message: 'Skrih is staying open to protect unsaved changes.', detail: 'Wait for saving to finish, or retry the failed save before closing the app.', buttons: ['Keep editing'] });
   });
   win.on('close', event => {
     if (!pendingFileWrites) return;
     event.preventDefault();
     installOnQuit = null;
-    void dialog.showMessageBox(win, { type: 'warning', title: 'Device data is saving', message: 'Wait for device settings and linked-folder saving to finish before closing.', detail: 'Your local notes remain in NitroBison. Any device-saving error will be shown in the workspace.', buttons: ['Keep editing'] });
+    void dialog.showMessageBox(win, { type: 'warning', title: 'Device data is saving', message: 'Wait for device settings and linked-folder saving to finish before closing.', detail: 'Your local notes remain in Skrih. Any device-saving error will be shown in the workspace.', buttons: ['Keep editing'] });
   });
   win.on('closed', () => { authorization?.abort(new Error('Sign-in cancelled because the application window closed.')); aiGeneration?.abort(); window = null; });
   try { await win.loadURL(APP_URL); }
-  catch { dialog.showErrorBox('Cannot open NitroBison', 'The bundled application could not load. Run npm run build before npm run desktop, or reinstall a complete package. Your saved notes have not been removed.'); app.quit(); }
+  catch { dialog.showErrorBox('Cannot open Skrih', 'The bundled application could not load. Run npm run build before npm run desktop, or reinstall a complete package. Your saved notes have not been removed.'); app.quit(); }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -170,14 +170,14 @@ if (!app.requestSingleInstanceLock()) {
     handle('desktop:confirm-google-vault', async () => {
       const result = await dialog.showMessageBox(window, {
         type: 'warning', title: 'Create a separate Google vault?', buttons: ['Cancel', 'Create new cloud vault'], defaultId: 0, cancelId: 0, noLink: true,
-        message: 'No existing NitroBison vault is visible to this desktop client.',
+        message: 'No existing Skrih vault is visible to this desktop client.',
         detail: 'A Google Desktop client may not see a vault authorized by the web client, even in the same project. Cancel and export a JSON backup from the web app first if you already use it. Create only if you intentionally want a new cloud vault; this does not merge an invisible web copy.',
       });
       return result.response === 1;
     });
     handle('desktop:take-opened-files', () => openedFiles.splice(0));
     // The last update's installer is no longer needed; if it is still finishing, the next start removes it.
-    void rm(join(app.getPath('temp'), 'NitroBison-update'), { recursive: true, force: true }).catch(() => {});
+    void rm(join(app.getPath('temp'), 'Skrih-update'), { recursive: true, force: true }).catch(() => {});
     // Installed Windows builds only; elsewhere the page links to the release instead.
     handle('desktop:check-update', async () => {
       if (process.platform !== 'win32' || !app.isPackaged) return { supported: false };
@@ -192,7 +192,7 @@ if (!app.requestSingleInstanceLock()) {
       if (update.path) return true;
       let shown = -1;
       const target = update;
-      updateDownload ??= downloadUpdate(target, join(app.getPath('temp'), 'NitroBison-update'), {
+      updateDownload ??= downloadUpdate(target, join(app.getPath('temp'), 'Skrih-update'), {
         fetch: net.fetch,
         onProgress: fraction => { const percent = Math.floor(fraction * 100); if (percent !== shown) { shown = percent; window?.webContents.send('desktop:update-progress', percent); } },
       }).then(path => { target.path = path; return true; }).finally(() => { updateDownload = null; });
@@ -206,5 +206,5 @@ if (!app.requestSingleInstanceLock()) {
     });
     await queueOpenedFiles(process.argv);
     await createWindow();
-  }).catch(error => { dialog.showErrorBox('Cannot start NitroBison', error.message); app.quit(); });
+  }).catch(error => { dialog.showErrorBox('Cannot start Skrih', error.message); app.quit(); });
 }

@@ -17,7 +17,7 @@ export function pickUpdate(release, current) {
   const version = String(release?.tag_name ?? '').replace(/^v/, '');
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('GitHub returned an unexpected release.');
   if (!newer(version, current)) return { version, available: false };
-  const name = `NitroBison-${version}-windows-x64-setup.exe`;
+  const name = `Skrih-${version}-windows-x64-setup.exe`;
   const asset = Array.isArray(release.assets) ? release.assets.find(item => item?.name === name) : null;
   if (!asset) return { version, available: true, ready: false };
   const sha256 = /^sha256:([0-9a-f]{64})$/.exec(asset.digest ?? '')?.[1];

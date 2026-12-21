@@ -443,7 +443,7 @@ export async function syncLinkedFolders(value, bindings, userData) {
 // shortcut: scans each linked folder once per app run, so files added while running appear after a restart.
 const scanned = new Set();
 
-// Markdown files in a linked folder that NitroBison does not own, offered to the app for import.
+// Markdown files in a linked folder that Skrih does not own, offered to the app for import.
 async function unownedFiles(plan, binding, destination) {
   const owned = new Set(plan.state.entries.map(entry => rootKey(entry.relative)));
   // Two bindings sharing one directory must not both offer the same file.

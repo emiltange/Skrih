@@ -1,4 +1,4 @@
-// Files Windows hands NitroBison via "Open with" or a default-app double-click.
+// Files Windows hands Skrih via "Open with" or a default-app double-click.
 import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 

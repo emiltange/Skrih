@@ -69,8 +69,11 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           dir=release; [ -d signed ] && dir=signed
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "NitroBison ${TAG#v}" --notes "See CHANGELOG.md." || gh release view "$TAG" >/dev/null
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Skrih ${TAG#v}" --notes "See CHANGELOG.md." || gh release view "$TAG" >/dev/null
           gh release upload "$TAG" "$dir"/*-setup.exe --clobber
+          # shortcut: 1.7.0 only accepts an installer under the old file name, so attach a copy it can update from; drop this once no 1.7.0 installs remain.
+          mkdir -p legacy && legacy="legacy/NitroBison-${TAG#v}-windows-x64-setup.exe"
+          cp "$dir"/Skrih-*-setup.exe "$legacy" && gh release upload "$TAG" "$legacy" --clobber
 
   android:
     runs-on: ubuntu-latest
@@ -106,8 +109,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          apk="NitroBison-$(node -p "require('./package.json').version")-android.apk"
+          apk="Skrih-$(node -p "require('./package.json').version")-android.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$apk"
           # Both jobs may create the release; whichever loses the race just reuses it.
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "NitroBison ${TAG#v}" --notes "See CHANGELOG.md." || gh release view "$TAG" >/dev/null
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Skrih ${TAG#v}" --notes "See CHANGELOG.md." || gh release view "$TAG" >/dev/null
           gh release upload "$TAG" "$apk" --clobber
