@@ -1,0 +1,147 @@
+/* Skrih look (mockup). Apple-style restraint in Loeh's design language:
+   warm paper and charcoal neutrals, one orange accent, navigation as floating panels on the canvas,
+   content as a plain sheet, glass only on floating layers, serif page titles.
+   Loaded last. The mockup also touches app.js (import, visible name), index.html (title) and titlebar.js;
+   to get the old look back, discard the apple-look branch. */
+
+:root {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: ui-serif, "New York", "Noto Serif", Georgia, serif;
+
+  /* Loeh light: cream paper */
+  --black: #e0812b; --yellow: #e0812b; --orange: #e0812b;
+  --on-black: #1c1a17; --on-accent: #1c1a17;
+  /* Accent text gets a darker mix so it stays legible on light */
+  --orange-text: color-mix(in srgb, #e0812b 45%, #000);
+  --orange-soft: color-mix(in srgb, #e0812b 13%, #fffdf9);
+  --link: var(--orange-text);
+  --ink: #1d1c1a; --ink-soft: #1d1c1a; --text-strong: #2e2c29; --text-2: #46433e; --text-3: #6b675f; --text-4: #8a857c; --muted: #6b675f;
+  --warm: #f3f2ee; --canvas: #f3f2ee; --card: #fffdf9; --surface-raised: #fffdf9; --surface-subtle: #f8f6f1;
+  --panel: #ebe8e1; --surface-sunken: #ebe8e1; --hover: #efece5; --highlight: #faf7f0;
+  --line: #e0dcd3; --line-soft: #e9e6de; --line-strong: #cfcac0;
+  --rail: #f8f6f1; --rail-ink: #6b675f; --rail-active: var(--orange-text);
+  --thumb: #fffdf9;
+  --focus-ring: 3px solid var(--orange-text);
+
+  /* Glass: translucent fill, a 1px edge and a top highlight. Floating layers only, never content. */
+  --glass-bg: rgb(255 253 249 / .78);
+  --glass-edge: rgb(255 253 249 / .8);
+  --glass-hi: rgb(255 255 255 / .95);
+  --glass-shadow: 0 0 0 1px rgb(40 34 26 / .06), 0 10px 30px rgb(40 34 26 / .14);
+  --panel-shadow: inset 0 1px 0 var(--glass-hi), 0 1px 2px rgb(40 34 26 / .04), 0 8px 24px rgb(40 34 26 / .05);
+
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-popover: 14px;
+  --radius-dialog: 24px;
+  --radius-panel: 18px;
+
+  --shadow-lift: 0 1px 2px rgb(40 34 26 / 4%), 0 4px 12px rgb(40 34 26 / 4%);
+  --shadow-hover: 0 2px 4px rgb(40 34 26 / 5%), 0 8px 20px rgb(40 34 26 / 8%);
+  --shadow-float: 0 10px 30px rgb(40 34 26 / 14%);
+  --shadow-dialog: 0 24px 70px rgb(40 34 26 / 24%);
+  --scrim: rgb(29 28 26 / 40%);
+}
+
+/* Loeh dark: warm charcoal. Every colour is restated because the base dark block out-ranks :root. */
+:root[data-theme="dark"] {
+  --black: #e0812b; --yellow: #e0812b; --orange: #e0812b;
+  --on-black: #1c1a17; --on-accent: #1c1a17;
+  --orange-text: #e0812b;
+  --orange-soft: color-mix(in srgb, #e0812b 16%, #1d1c19);
+  --link: #e0812b;
+  --ink: #f2efe9; --ink-soft: #f2efe9; --text-strong: #e6e2da; --text-2: #d2cdc4; --text-3: #9c978e; --text-4: #9c978e; --muted: #9c978e;
+  --warm: #141311; --canvas: #141311; --card: #1d1c19; --surface-raised: #272521; --surface-subtle: #191816;
+  --panel: #272521; --surface-sunken: #272521; --hover: #2b2925; --highlight: #23211e;
+  --line: #35322d; --line-soft: #2b2925; --line-strong: #4a463f;
+  --rail: #191816; --rail-ink: #9c978e; --rail-active: #e0812b;
+  --thumb: #35322d;
+  --focus-ring: 3px solid #e0812b;
+  --green: #5fd39a; --green-soft: color-mix(in srgb, #5fd39a 14%, #1d1c19); --green-text: #5fd39a; --green-line: color-mix(in srgb, #5fd39a 35%, #1d1c19);
+  --yellow-soft: color-mix(in srgb, #f3b14b 18%, #1d1c19); --yellow-text: #f6d28f; --yellow-line: color-mix(in srgb, #f3b14b 45%, #1d1c19);
+  --notice-text: #d2cdc4;
+  --amber-soft: color-mix(in srgb, #f3b14b 14%, #1d1c19); --amber-text: #f3b14b;
+  --red: #f0806f; --red-soft: color-mix(in srgb, #f0806f 14%, #1d1c19); --red-text: #f5a99c; --red-line: color-mix(in srgb, #f0806f 35%, #1d1c19);
+  --blue-soft: color-mix(in srgb, #6cb6ff 14%, #1d1c19); --blue-text: #6cb6ff;
+  --glass-bg: color-mix(in srgb, #1d1c19 72%, transparent);
+  --glass-edge: rgb(255 255 255 / .10);
+  --glass-hi: rgb(255 255 255 / .18);
+  --glass-shadow: 0 10px 30px rgb(0 0 0 / .35);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 8px 24px rgb(0 0 0 / .25);
+  --shadow-lift: 0 3px 9px rgb(0 0 0 / 20%);
+  --shadow-hover: 0 4px 14px rgb(0 0 0 / 25%);
+  --shadow-float: 0 10px 30px rgb(0 0 0 / 35%);
+  --shadow-dialog: 0 24px 70px rgb(0 0 0 / 45%);
+  --scrim: rgb(0 0 0 / 55%);
+}
+
+body { -webkit-font-smoothing: antialiased; }
+
+/* Structure: the canvas carries the chrome; navigation floats on it as panels, content is a sheet. */
+.topbar { border-bottom-color: transparent; background: transparent; }
+.wordmark { font-size: 1.3rem; font-weight: 700; letter-spacing: -.045em; }
+
+@media (min-width: 561px) {
+  .app-rail { margin: 8px 2px 8px 6px; padding: 10px 0; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-pill); box-shadow: var(--panel-shadow); }
+  .main-workspace { margin: 0 8px 8px; border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-lift); }
+  .is-home .main-workspace { margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+}
+@media (min-width: 561px) and (pointer: fine) { .app-rail .fb-icon-btn { width: 40px; height: 40px; } }
+@media (min-width: 901px) {
+  .sidebar { margin: 0 0 8px 6px; border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--panel-shadow); }
+  .sidebar-footer { margin-inline: -10px; }
+}
+@media (min-width: 1161px) {
+  .context-panel { margin: 0 8px 8px 0; border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--panel-shadow); }
+}
+
+/* Rail: the current place is a quiet fill with an accent icon, as on Loeh's tab bar. */
+.app-rail .fb-icon-btn { border-radius: 50%; }
+.app-rail .fb-icon-btn[aria-current="page"] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--rail-active); }
+@media (hover: hover) and (pointer: fine) {
+  .app-rail .fb-icon-btn:not([aria-current="page"]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+}
+
+/* Sidebar */
+:is(.tree-note, .tree-all, .tree-folder summary, .sidebar-action, .sidebar-workspace-switcher) { border-radius: 8px; }
+/* Selection stays a neutral row; only the icon takes the accent (macOS sidebars, Loeh's tab bar). */
+:is(.tree-note.is-selected, .sidebar-action.is-active) .fb-icon { color: var(--orange-text); }
+.search-box { border-color: transparent; border-radius: var(--radius-control); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+/* Type: serif page titles beside the sans wordmark; nothing heavier than 700. */
+:is(.startup h1, .passport-intro h1, .note-title, .collection-heading h1, .ai-chat-hero h1, .empty-view h2) { font-family: var(--serif); font-weight: 500; letter-spacing: -.01em; }
+.fb-eyebrow { font-weight: 600; }
+:is(.fb-pill--strong, .fb-badge, .sidebar-workspace-badge, .passport-project-title) { font-weight: 700; }
+:is(.passport-facts dd, .passport-document-title, .passport-drive-heading, .graph-navigation-heading) { font-weight: 650; }
+.passport-project-folder { font-weight: 600; }
+
+/* Controls */
+.fb-btn { font-weight: 600; }
+:is(.fb-btn--primary, .fb-btn--accent) { border-color: transparent; font-weight: 600; box-shadow: inset 0 1px 0 rgb(255 255 255 / 30%); }
+.fb-btn--secondary { border-color: var(--line); background: var(--surface-sunken); }
+.fb-icon-btn { border-radius: 8px; }
+.fb-pill { padding: 3px 8px; border-radius: var(--radius-pill); font-weight: 600; }
+.fb-chip[aria-pressed="true"] { border-color: transparent; background: var(--ink); color: var(--canvas); font-weight: 600; }
+.fb-field :is(input, select, textarea) { border-color: var(--line); border-radius: var(--radius-control); background: var(--surface-sunken); }
+@media (hover: hover) and (pointer: fine) {
+  .fb-btn--secondary:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--line-strong); }
+  .fb-card-link:hover, .passport-project-wrap:has(.passport-project:hover) { border-color: var(--line-strong); background: var(--card); }
+}
+
+/* Segmented control: a quiet track and a raised thumb */
+.view-switch { border-radius: 10px; background: color-mix(in srgb, var(--ink) 7%, transparent); box-shadow: none; }
+.view-switch button { border-radius: 8px; }
+.view-switch button[aria-pressed="true"], .settings-nav button[aria-current="page"] { background: var(--thumb); box-shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 0 0 1px var(--line-soft); }
+
+/* Home */
+.passport-hero { border-top: 1px solid var(--line); border-radius: 20px; }
+.passport-project-wrap { border-radius: 20px; }
+.passport-document { border-radius: 10px; }
+.passport-drive { border-radius: var(--radius-card); }
+
+/* Floating layers: glass */
+.fb-popover, .announcement { border-color: var(--glass-edge); background: var(--glass-bg); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow); }
+.announcement { padding: 10px 18px; border-radius: var(--radius-pill); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .fb-popover, .announcement { border-color: var(--line-strong); background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

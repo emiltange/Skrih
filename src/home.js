@@ -54,7 +54,7 @@ export function renderHome(container, { snapshot, online, configuredProvider, co
   container.innerHTML = `
     <div class="passport-overview">
       <section class="passport-hero fb-card" aria-labelledby="home-title">
-        <div class="passport-intro"><img class="passport-mascot" src="/logo.png" alt="NitroBison mascot, a running cow carrying a notebook" width="130" height="130" /><div><h1 id="home-title">Good ideas.<br />Room to roam.</h1><p>Your notes, projects and connected ideas, all in one place. Write in Markdown, follow a thought, and keep your knowledge yours.</p><button class="fb-btn fb-btn--secondary" data-action="all-notes">${icon('notes')}Browse your notes →</button></div></div>
+        <div class="passport-intro"><img class="passport-mascot" src="/logo.png" alt="Skrih mascot, a goose in round glasses holding a notebook" width="130" height="130" /><div><h1 id="home-title">Good ideas.<br />Room to roam.</h1><p>Your notes, projects and connected ideas, all in one place. Write in Markdown, follow a thought, and keep your knowledge yours.</p><button class="fb-btn fb-btn--secondary" data-action="all-notes">${icon('notes')}Browse your notes →</button></div></div>
         <dl class="passport-facts"><div><dt>Projects</dt><dd>${allProjects.length}</dd></div><div><dt>Notes</dt><dd>${noteCount}</dd></div><div class="passport-storage-fact"><dt>Where your ideas live</dt><dd>${html(storageSummary)}</dd><span>Nothing syncs until you choose.</span></div></dl>
       </section>
       <aside class="passport-drives" aria-labelledby="drives-title">
