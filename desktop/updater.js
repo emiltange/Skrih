@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export const RELEASES_API = 'https://api.github.com/repos/emiltange/NitroBison/releases/latest';
-const DOWNLOAD_PREFIX = 'https://github.com/emiltange/NitroBison/releases/download/';
+export const RELEASES_API = 'https://api.github.com/repos/emiltange/Skrih/releases/latest';
+const DOWNLOAD_PREFIX = 'https://github.com/emiltange/Skrih/releases/download/';
 const MAX_INSTALLER_BYTES = 500 * 1024 * 1024;
 // electron-builder's NSIS switches: keep app data, no UI, start the app when done; the install folder comes from the registry.
 export const INSTALL_ARGS = ['--updated', '/S', '--force-run'];

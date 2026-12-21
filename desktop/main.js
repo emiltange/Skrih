@@ -78,15 +78,15 @@ async function createWindow() {
   const darkTheme = nativeTheme.shouldUseDarkColors;
   const win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 390, minHeight: 540, title: 'NitroBison',
-    backgroundColor: darkTheme ? '#1e3434' : '#f3f0e8', icon: join(app.getAppPath(), 'dist/icon-512.png'), show: true,
-    ...(windowsTitlebar ? { titleBarStyle: 'hidden', titleBarOverlay: { color: darkTheme ? '#2f4f4f' : '#fffefa', symbolColor: darkTheme ? '#f6efdf' : '#252621', height: titlebarHeight } } : {}),
+    backgroundColor: darkTheme ? '#141311' : '#f3f2ee', icon: join(app.getAppPath(), 'dist/icon-512.png'), show: true,
+    ...(windowsTitlebar ? { titleBarStyle: 'hidden', titleBarOverlay: { color: darkTheme ? '#141311' : '#f3f2ee', symbolColor: darkTheme ? '#f2efe9' : '#1d1c1a', height: titlebarHeight } } : {}),
     webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, webviewTag: false },
   });
   window = win;
   win.webContents.once('did-finish-load', async () => {
     if (!windowsTitlebar || win.isDestroyed()) return;
     try {
-      const colors = await win.webContents.executeJavaScript(`(() => { const style = getComputedStyle(document.documentElement); return { color: style.getPropertyValue('--card').trim(), symbolColor: style.getPropertyValue('--ink').trim() }; })()`);
+      const colors = await win.webContents.executeJavaScript(`(() => { const style = getComputedStyle(document.documentElement); return { color: style.getPropertyValue('--canvas').trim(), symbolColor: style.getPropertyValue('--ink').trim() }; })()`);
       if (!win.isDestroyed()) win.setTitleBarOverlay(titlebarColors(colors));
     } catch (error) { console.error('Cannot match the native title bar to the startup theme.', error); }
   });

@@ -12,7 +12,7 @@ const release = (version, asset = {}) => ({
   tag_name: `v${version}`,
   assets: [{ name: `NitroBison-${version}-android.apk` }, {
     name: `NitroBison-${version}-windows-x64-setup.exe`,
-    browser_download_url: `https://github.com/emiltange/NitroBison/releases/download/v${version}/NitroBison-${version}-windows-x64-setup.exe`,
+    browser_download_url: `https://github.com/emiltange/Skrih/releases/download/v${version}/NitroBison-${version}-windows-x64-setup.exe`,
     digest: `sha256:${sha}`, size: bytes.length, ...asset,
   }],
 });

@@ -1,8 +1,7 @@
-/* Skrih look (mockup). Apple-style restraint in Loeh's design language:
+/* Skrih look. Apple-style restraint in Loeh's design language:
    warm paper and charcoal neutrals, one orange accent, navigation as floating panels on the canvas,
    content as a plain sheet, glass only on floating layers, serif page titles.
-   Loaded last. The mockup also touches app.js (import, visible name), index.html (title) and titlebar.js;
-   to get the old look back, discard the apple-look branch. */
+   Loaded last: it overrides the tokens in fb-tokens.css and a few component rules. */
 
 :root {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

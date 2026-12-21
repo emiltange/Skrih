@@ -1,5 +1,11 @@
 # Changelog
 
+## NitroBison 1.7.0
+
+- **New look, shown as Skrih:** cream paper in light and warm charcoal in dark, with one orange accent. The icon rail, sidebar and note details are floating panels on the canvas, menus and the toast are translucent glass, and page titles are set in a serif. The wordmark, tab title and AI label say Skrih; the installer, app data and file names keep the NitroBison name for now.
+- **New icon:** a goose with a notebook replaces the bison in the app, the Windows and Mac icons, and the Android launcher and splash screen.
+- **Repository moved:** the project now lives at `github.com/emiltange/Skrih`, and update checks look there. Versions up to 1.6.15 cannot verify this release with **Check for updates**: download the 1.7.0 installer from the releases page once, and one-click updates work again afterwards.
+
 ## NitroBison 1.6.15
 
 - **Write shows formatting:** bold, italic, strikethrough, `code`, links and `<u>underline</u>` render in paragraphs, headings, list items, callouts and table cells. Click into a block to see and edit the Markdown markers again.

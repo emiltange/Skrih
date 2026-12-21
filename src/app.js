@@ -1596,11 +1596,11 @@ function settingsDialog(section = 'overview', page = null) {
         else { button.dataset.step = 'download'; button.dataset.version = found.version; button.textContent = `Update to ${found.version}`; status.textContent = `NitroBison ${found.version} is available.`; }
         return;
       }
-      const response = await fetch('https://api.github.com/repos/emiltange/NitroBison/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+      const response = await fetch('https://api.github.com/repos/emiltange/Skrih/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
       if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
       const release = await response.json();
       const latest = String(release.tag_name).replace(/^v/, '');
-      const releaseUrl = /^https:\/\/github\.com\//.test(release.html_url) ? release.html_url : 'https://github.com/emiltange/NitroBison/releases/latest';
+      const releaseUrl = /^https:\/\/github\.com\//.test(release.html_url) ? release.html_url : 'https://github.com/emiltange/Skrih/releases/latest';
       status.innerHTML = latest.localeCompare(APP_VERSION, undefined, { numeric: true }) > 0
         ? `NitroBison ${html(latest)} is available. <a href="${html(releaseUrl)}" target="_blank" rel="noopener noreferrer">Download it from GitHub</a>.`
         : `You're up to date (${html(APP_VERSION)}).`;
