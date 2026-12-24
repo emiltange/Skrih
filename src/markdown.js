@@ -1,6 +1,7 @@
 import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { escapeHtml, headingSlug, noteLinkIndex, resolveNoteLink, safeResource } from './markdown-model.js';
+import { isLocalImageReference, resolveImageReference, safeImageData } from './images.js';
 import { propertiesBody } from './collections.js';
 import { hydrateListDatabases } from './list-database.js';
 
@@ -8,7 +9,33 @@ let diagramSequence = 0;
 let mermaidModule;
 let diagramQueue = Promise.resolve();
 
-export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = false, inline = false) {
+export function imageMarkup(href, text = '', title = '', images = [], fromNote = {}) {
+  const resolved = resolveImageReference(href, images, fromNote);
+  if (resolved) {
+    // Never emit src in untrusted HTML; hydrateVaultImages sets src on the sanitized DOM node.
+    return `<img class="note-image" data-vault-image="${escapeHtml(resolved.path)}" alt="${escapeHtml(text || '')}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" decoding="async" />`;
+  }
+  if (isLocalImageReference(href, fromNote)) {
+    return `<span class="blocked-image missing-image" title="Attached image not found in .images">Image: ${escapeHtml(text || href)} · missing attachment</span>`;
+  }
+  return `<span class="blocked-image" title="Images are blocked to prevent tracking">Image: ${escapeHtml(text || 'untitled')} · blocked for privacy</span>`;
+}
+
+export function hydrateVaultImages(container, images = []) {
+  const byPath = new Map();
+  for (const item of images || []) {
+    if (!item?.deleted && typeof item.path === 'string' && safeImageData(item.data)) {
+      byPath.set(item.path.normalize('NFC').toLowerCase(), item.data);
+    }
+  }
+  for (const img of container.querySelectorAll('img[data-vault-image]')) {
+    const data = byPath.get(String(img.dataset.vaultImage || '').normalize('NFC').toLowerCase());
+    if (data) img.src = data;
+    else img.remove();
+  }
+}
+
+export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = false, inline = false, images = []) {
   const headingCounts = new Map();
   // One lookup table per render, built only if the content has links.
   let index;
@@ -34,7 +61,7 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
         if (/\.md(?:#.*)?$/i.test(href)) return `<span class="missing-link" title="This note is not in the vault">${label}</span>`;
         return `<a href="${escapeHtml(safe)}"${/^https?:/i.test(safe) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`;
       },
-      image({ text }) { return `<span class="blocked-image" title="Images are blocked to prevent tracking">Image: ${escapeHtml(text || 'untitled')} · blocked for privacy</span>`; },
+      image({ href, text, title }) { return imageMarkup(href, text, title, images, fromNote); },
       code({ text, lang }) {
         if (['nitrobison-list', 'list-database'].includes(lang?.trim().toLowerCase())) return `<div class="list-db-block" data-list-db-index="${listBlockIndex++}"><pre class="list-db-source">${escapeHtml(text)}</pre></div>`;
         if (lang?.trim().toLowerCase() === 'mermaid') return `<div class="mermaid-block"><pre class="mermaid-source">${escapeHtml(text)}</pre></div>`;
@@ -60,13 +87,15 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
   const source = bodyOnly ? String(content) : propertiesBody(String(content));
   return DOMPurify.sanitize(inline ? markdown.parseInline(source) : markdown.parse(source), {
     USE_PROFILES: { html: true },
-    FORBID_TAGS: ['style', 'iframe', 'object', 'form', 'video', 'audio', 'source', 'img'],
+    FORBID_TAGS: ['style', 'iframe', 'object', 'form', 'video', 'audio', 'source'],
     FORBID_ATTR: ['style', 'src', 'srcset'],
   });
 }
 
 export function renderMarkdown(container, content, notes = [], fromNote = {}, bodyOnly = false, options = {}) {
-  container.innerHTML = markdownHtml(content, notes, fromNote, bodyOnly);
+  const images = options.images || [];
+  container.innerHTML = markdownHtml(content, notes, fromNote, bodyOnly, false, images);
+  hydrateVaultImages(container, images);
   hydrateListDatabases(container, { notes, fromNote, ...options });
   for (const block of container.querySelectorAll('.mermaid-block')) {
     const source = block.textContent;

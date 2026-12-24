@@ -14,6 +14,7 @@ for (const [query, id] of [
   ['/database', 'list'], ['/todo', 'todo'], ['/check', 'todo'], ['/code', 'code'],
   ['/link', 'link'], ['/page', 'link'], ['/quote', 'callout'], ['/hr', 'divider'],
   ['/ul', 'bullet'], ['/ol', 'numbered'], ['/text', 'text'],
+  ['/image', 'image'], ['/photo', 'image'], ['/picture', 'image'], ['/img', 'image'],
 ]) {
   test(`slash command ${query} finds ${id}`, () => {
     assert.ok(filterSlashCommands(query).some(command => command.id === id));
@@ -149,4 +150,16 @@ test('moving a block keeps the gaps in place and blank lines around the moved bl
   assert.equal(moveMarkdownBlock(blocks, 1, 3), true);
   assert.equal(serializeMarkdownBlocks(blocks), '| A | B |\n| --- | --- |\n| 1 | 2 |\n\n- one\n\nIntro\n\n- two\n');
   assert.equal(moveMarkdownBlock(blocks, 0, 1), false);
+});
+
+test('image blocks parse, preserve exact Markdown when untouched, and serialize edited captions cleanly', () => {
+  const markdown = '# Gallery\n\n![Sunset view](.images/sunset%201.jpg)\n\nCaption text\n';
+  const blocks = parseMarkdownBlocks(markdown);
+  assert.deepEqual(blocks.map(block => block.type), ['h1', 'image', 'text']);
+  assert.equal(blocks[1].text, 'Sunset view');
+  assert.equal(blocks[1].src, '.images/sunset%201.jpg');
+  assert.equal(serializeMarkdownBlocks(blocks), markdown);
+
+  blocks[1].text = 'Golden hour';
+  assert.equal(serializeMarkdownBlocks(blocks), '# Gallery\n\n![Golden hour](.images/sunset%201.jpg)\n\nCaption text\n');
 });

@@ -166,6 +166,7 @@ body.is-resizing-sidebar { cursor: col-resize; user-select: none; }
 .markdown-body :is(th,td) { padding: 10px 12px; border: 1px solid var(--line); text-align: left; min-width: 110px; }
 .markdown-body input[type="checkbox"] { accent-color: var(--orange); }
 .missing-link { text-decoration: underline dotted; text-underline-offset: 3px; color: var(--text-3); }
+.markdown-body .note-image { display: block; max-width: 100%; height: auto; margin: 14px 0; border-radius: 8px; border: 1px solid var(--line-soft); background: var(--surface-subtle); }
 .blocked-image { display: inline-block; padding: 7px 10px; border: 1px dashed var(--line-strong); border-radius: 6px; color: var(--text-3); font-size: .625rem; }
 .mermaid-block { margin: 18px 0; max-width: 100%; overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-subtle); }
 .mermaid-block svg { display: block; max-width: 100%; height: auto; margin-inline: auto; }

@@ -6,7 +6,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { validateSnapshot } from '../src/core.js';
 import { pathRegistry, portablePath } from '../src/markdown-paths.js';
-import { directoryAccess } from './files.js';
+import { IMAGES_FOLDER, imageDataToBytes, imageFilename, imageFolder } from '../src/images.js';
+import { directoryAccess, hideDirectoryOnWindows } from './files.js';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const parentPath = value => value.includes('/') ? value.slice(0, value.lastIndexOf('/')) : '';
@@ -291,7 +292,7 @@ async function changeFile(plan, before, after, content) {
   if (after) {
     const directory = await plan.access.assertDirectory(parent);
     const handle = await fs.open(path.join(directory, path.posix.basename(journal.stage)), 'wx', 0o600);
-    try { await handle.writeFile(content, 'utf8'); await handle.sync(); }
+    try { await (Buffer.isBuffer(content) ? handle.writeFile(content) : handle.writeFile(content, 'utf8')); await handle.sync(); }
     finally { await handle.close(); }
   }
   await recover(plan);
@@ -317,21 +318,21 @@ async function preflight(plan) {
     const current = present.get(parentPath(entry.relative)) === false ? null : await readFile(plan.access, entry.relative);
     if (current && current.hash !== entry.hash) throw conflict(entry.relative);
     verified.set(entry.relative, current);
-    if (!desired || desired.note.id !== entry.id) {
+    if (!desired || desired.id !== entry.id) {
       operations.push({ before: entry, after: null, missing: !current });
     }
   }
   for (const file of plan.files) {
     const before = owned.get(file.relative);
-    if (before && before.id !== file.note.id) throw conflict(file.relative);
+    if (before && before.id !== file.id) throw conflict(file.relative);
     const existing = verified.has(file.relative) ? verified.get(file.relative) : present.get(parentPath(file.relative)) ? await plan.access.inspect(file.relative, 'file') : null;
-    const after = { id: file.note.id, binding: file.binding, relative: file.relative, hash: digest(file.note.content) };
+    const after = { id: file.id, binding: file.binding, relative: file.relative, hash: digest(file.content) };
     // Only a file this module reported for import, still unchanged and matching the note, is adopted.
     const claimed = !before && plan.state.claims.some(claim => claim.relative === file.relative && claim.hash === after.hash);
     if (existing && !before && !claimed) throw conflict(file.relative);
     const current = verified.has(file.relative) ? existing : existing ? await readFile(plan.access, file.relative) : null;
     if (current && current.hash !== (before || after).hash) throw conflict(file.relative);
-    if (!current || current.hash !== after.hash) operations.unshift({ before: current ? before : null, after, content: file.note.content });
+    if (!current || current.hash !== after.hash) operations.unshift({ before: current ? before : null, after, content: file.content });
     else if (!before || before.binding !== after.binding) operations.push({ before, after, ownershipOnly: true });
   }
   return { ordered, operations };
@@ -343,6 +344,7 @@ export async function syncLinkedFolders(value, bindings, userData) {
   const registry = pathRegistry();
   for (const folder of snapshot.folders) registry(folder, 'folder');
   for (const note of snapshot.notes.filter(note => !note.deleted)) registry(`${note.folder ? `${note.folder}/` : ''}${note.title}.md`, 'file');
+  for (const image of (snapshot.images || []).filter(item => !item.deleted)) registry(image.path, 'file');
   const seen = new Set();
   for (const binding of bindings) {
     if (!binding || typeof binding !== 'object' || Array.isArray(binding) || Object.keys(binding).some(key => key !== 'folder' && key !== 'directory')
@@ -391,8 +393,23 @@ export async function syncLinkedFolders(value, bindings, userData) {
     const folder = relativeFolder(note.folder, binding.folder);
     const relative = `${folder ? `${folder}/` : ''}${note.title}.md`;
     plan.register(relative, 'file');
-    plan.files.push({ relative, binding: binding.folder, note });
+    plan.files.push({ relative, binding: binding.folder, id: note.id, content: note.content });
     binding.count++;
+  }
+  for (const image of (snapshot.images || []).filter(item => !item.deleted)) {
+    const folder = imageFolder(image.path);
+    const binding = destination(folder);
+    if (!binding) continue;
+    const imageId = `image:${digest(image.path)}`;
+    destinations.set(imageId, binding.directory);
+    const plan = plans.get(binding.directory);
+    const relFolder = relativeFolder(folder, binding.folder);
+    const imagesDir = relFolder ? `${relFolder}/${IMAGES_FOLDER}` : IMAGES_FOLDER;
+    const relative = `${imagesDir}/${imageFilename(image.path)}`;
+    plan.register(relative, 'file');
+    const parts = imagesDir.split('/');
+    for (let i = 1; i <= parts.length; i++) plan.directories.add(parts.slice(0, i).join('/'));
+    plan.files.push({ relative, binding: binding.folder, id: imageId, content: Buffer.from(imageDataToBytes(image.data)) });
   }
   for (const folder of snapshot.folders) {
     const binding = destination(folder);
@@ -410,9 +427,12 @@ export async function syncLinkedFolders(value, bindings, userData) {
     for (const relative of plan.pending.ordered) {
       if (await plan.access.inspect(relative, 'directory')) continue;
       const parent = await plan.access.assertDirectory(parentPath(relative));
-      try { await fs.mkdir(path.join(parent, path.posix.basename(relative)), { mode: 0o700 }); }
+      const leaf = path.posix.basename(relative);
+      const created = path.join(parent, leaf);
+      try { await fs.mkdir(created, { mode: 0o700 }); }
       catch (error) { if (error.code !== 'EEXIST') throw error; }
       await plan.access.assertDirectory(relative);
+      if (leaf === IMAGES_FOLDER) await hideDirectoryOnWindows(created);
     }
     for (const operation of plan.pending.operations) {
       if (operation.ownershipOnly) {

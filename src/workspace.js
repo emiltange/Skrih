@@ -1,4 +1,5 @@
 import { EMPTY_VAULT, mergeSnapshots, validatePath, validateSnapshot } from './core.js';
+import { allocateImagePath, imageFilename, imageFolder, resolveImageReference } from './images.js';
 import { updateFolderPreferences, renameFolderPreferences } from './folder-preferences.js';
 import { createStarterSnapshot } from './starter.js';
 import { withProperties } from './collections.js';
@@ -211,6 +212,45 @@ export async function openWorkspace(requestedId) {
         return note;
       }, undefined, true);
     },
+    attachImage({ folder = '', name = '', mime = 'image/png', data }) {
+      validatePath(folder);
+      return mutate(snapshot => {
+        const list = snapshot.images ? [...snapshot.images] : [];
+        const allocated = allocateImagePath(folder, name, mime, list);
+        const now = timestamp();
+        const index = list.findIndex(item => item.path.normalize('NFC').toLowerCase() === allocated.path.normalize('NFC').toLowerCase());
+        const entry = { path: allocated.path, data, updatedAt: now };
+        if (index < 0) list.push(entry); else list[index] = entry;
+        snapshot.images = list;
+        return allocated;
+      }, undefined, true);
+    },
+    copyNoteImagesToFolder(fromFolder, toFolder, hrefs = []) {
+      validatePath(fromFolder);
+      validatePath(toFolder);
+      if (fromFolder === toFolder || !hrefs.length) return Promise.resolve(new Map());
+      return mutate(snapshot => {
+        const list = snapshot.images ? [...snapshot.images] : [];
+        const remapped = new Map();
+        const now = timestamp();
+        const key = value => value.normalize('NFC').toLowerCase();
+        for (const href of hrefs) {
+          const source = resolveImageReference(href, list, { folder: fromFolder });
+          if (!source || imageFolder(source.path) !== fromFolder) continue;
+          const filename = imageFilename(source.path);
+          const targetPath = `${toFolder ? `${toFolder}/` : ''}.images/${filename}`;
+          const existing = list.find(item => !item.deleted && key(item.path) === key(targetPath));
+          if (existing?.data === source.data) continue;
+          const allocated = existing ? allocateImagePath(toFolder, filename, undefined, list) : { path: targetPath, relative: `.images/${filename}` };
+          const idx = list.findIndex(item => key(item.path) === key(allocated.path));
+          const entry = { path: allocated.path, data: source.data, updatedAt: now };
+          if (idx < 0) list.push(entry); else list[idx] = entry;
+          if (existing) remapped.set(href, allocated.relative);
+        }
+        if (list.length) snapshot.images = list;
+        return remapped;
+      }, undefined, true);
+    },
     deleteNote(id) {
       return mutate(snapshot => {
         const note = snapshot.notes.find(item => item.id === id);
@@ -228,6 +268,17 @@ export async function openWorkspace(requestedId) {
         const move = path => path === oldPath || path.startsWith(`${oldPath}/`) ? newPath + path.slice(oldPath.length) : path;
         snapshot.folders = snapshot.folders.map(move);
         for (const note of snapshot.notes) if (move(note.folder) !== note.folder) { note.folder = move(note.folder); note.updatedAt = timestamp(); }
+        if (Array.isArray(snapshot.images)) {
+          const now = timestamp();
+          for (const image of snapshot.images) {
+            const folder = imageFolder(image.path);
+            const moved = move(folder);
+            if (moved !== folder) {
+              image.path = `${moved ? `${moved}/` : ''}.images/${imageFilename(image.path)}`;
+              image.updatedAt = now;
+            }
+          }
+        }
       }, current => renameFolderPreferences(current, oldPath, newPath));
     },
     deleteFolder(path) {
@@ -238,6 +289,11 @@ export async function openWorkspace(requestedId) {
         for (const note of snapshot.notes) {
           if (!note.deleted && contains(note.folder)) { note.deleted = true; note.updatedAt = updatedAt; }
         }
+        if (Array.isArray(snapshot.images)) {
+          for (const image of snapshot.images) {
+            if (!image.deleted && contains(imageFolder(image.path))) { image.deleted = true; image.data = ''; image.updatedAt = updatedAt; }
+          }
+        }
         snapshot.folders = snapshot.folders.filter(folder => !contains(folder));
       }, current => {
         const next = { ...current };
@@ -245,7 +301,7 @@ export async function openWorkspace(requestedId) {
         return next;
       }, true);
     },
-    importNotes(notes, folders = [], expectedId = key) {
+    importNotes(notes, folders = [], expectedId = key, images = []) {
       return mutate(snapshot => {
         // Files scanned for one workspace must not land in another opened meanwhile.
         if (key !== expectedId) return 0;
@@ -256,6 +312,20 @@ export async function openWorkspace(requestedId) {
           snapshot.notes.push({ ...note, id: crypto.randomUUID(), title, folder: note.folder || '', updatedAt: timestamp(), deleted: false });
         }
         snapshot.folders.push(...folders);
+        if (images.length) {
+          const list = snapshot.images ? [...snapshot.images] : [];
+          const existingKeys = new Set(list.filter(item => !item.deleted).map(item => item.path.normalize('NFC').toLowerCase()));
+          for (const image of images) {
+            if (image.deleted) continue;
+            const norm = image.path.normalize('NFC').toLowerCase();
+            if (existingKeys.has(norm)) continue;
+            const idx = list.findIndex(item => item.path.normalize('NFC').toLowerCase() === norm);
+            const entry = { path: image.path, data: image.data, updatedAt: timestamp() };
+            if (idx < 0) list.push(entry); else list[idx] = entry;
+            existingKeys.add(norm);
+          }
+          snapshot.images = list;
+        }
         return notes.length;
       });
     },
@@ -263,9 +333,12 @@ export async function openWorkspace(requestedId) {
       return enqueue(async () => {
         const valid = validateSnapshot(snapshot);
         await writeRecord(db, [[`${key}:recovery`, clone(record)]]);
-        // Missing restored notes become tombstones, so old cloud copies cannot reappear.
+        // Missing restored notes and images become tombstones, so old cloud copies cannot reappear.
         const ids = new Set(valid.notes.map(note => note.id));
         valid.notes.push(...record.snapshot.notes.filter(note => !ids.has(note.id)).map(note => ({ ...note, deleted: true, updatedAt: timestamp() })));
+        const imagePaths = new Set((valid.images || []).map(item => item.path));
+        const tombstonedImages = (record.snapshot.images || []).filter(item => !imagePaths.has(item.path)).map(item => ({ path: item.path, data: '', deleted: true, updatedAt: timestamp() }));
+        if (tombstonedImages.length) valid.images = [...(valid.images || []), ...tombstonedImages];
         await publish({ ...record, snapshot: validateSnapshot(valid), dirty: true });
       });
     },

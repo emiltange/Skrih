@@ -1,5 +1,6 @@
 import { validateSnapshot } from './core.js';
 import { portablePath, pathRegistry } from './markdown-paths.js';
+import { bytesToImageData, imageDataToBytes, isHiddenImagePath, mimeForFilename } from './images.js';
 
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file openid profile email';
 const MICROSOFT_SCOPE = 'https://graph.microsoft.com/Files.ReadWrite.AppFolder';
@@ -471,12 +472,18 @@ function oneDriveConnection(request, disconnect, connected) {
 export async function importMarkdownFiles(fileList) {
   const register = pathRegistry();
   const entries = [];
+  const imageEntries = [];
   for (const file of Array.from(fileList || [])) {
     const path = file.webkitRelativePath || file.name;
-    if (!/\.md$/i.test(path)) continue;
-    portablePath(path);
-    register(path, 'file');
-    entries.push({ file, path });
+    if (/\.md$/i.test(path)) {
+      portablePath(path);
+      register(path, 'file');
+      entries.push({ file, path });
+    } else if (isHiddenImagePath(path)) {
+      portablePath(path);
+      register(path, 'file');
+      imageEntries.push({ file, path });
+    }
   }
   if (entries.length > 20000) throw new Error('Import supports at most 20,000 Markdown files at once.');
   const notes = [];
@@ -488,7 +495,16 @@ export async function importMarkdownFiles(fileList) {
     for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
     notes.push({ id: crypto.randomUUID(), title, folder, content: await file.text(), updatedAt: Number.isSafeInteger(file.lastModified) && file.lastModified >= 0 ? file.lastModified : Date.now() });
   }
-  return validateSnapshot({ notes, folders: [...folders] });
+  const images = [];
+  for (const { file, path } of imageEntries) {
+    const mime = mimeForFilename(path);
+    if (!mime || typeof file.arrayBuffer !== 'function') continue;
+    try {
+      const data = bytesToImageData(new Uint8Array(await file.arrayBuffer()), mime);
+      images.push({ path, data, updatedAt: Number.isSafeInteger(file.lastModified) && file.lastModified >= 0 ? file.lastModified : Date.now() });
+    } catch { /* Invalid or oversized files in .images are skipped rather than blocking Markdown import. */ }
+  }
+  return validateSnapshot(images.length ? { notes, folders: [...folders], images } : { notes, folders: [...folders] });
 }
 
 async function existingDirectory(root, path) {
@@ -512,6 +528,8 @@ export async function exportMarkdownFolder(value) {
   for (const folder of snapshot.folders) register(folder, 'folder');
   const notes = snapshot.notes.filter(note => !note.deleted);
   for (const note of notes) register(`${note.folder ? `${note.folder}/` : ''}${note.title}.md`, 'file');
+  const images = (snapshot.images || []).filter(item => !item.deleted);
+  for (const image of images) register(image.path, 'file');
   if (globalThis.window?.nitrobisonDesktop?.isDesktop) return window.nitrobisonDesktop.exportMarkdown(snapshot);
   if (typeof globalThis.showDirectoryPicker !== 'function') throw new Error('Folder export needs a supporting Chromium browser on HTTPS or localhost. Use Download JSON for a portable complete backup.');
   const root = await globalThis.showDirectoryPicker({ mode: 'readwrite', id: 'herd-vault-export' });
@@ -523,7 +541,21 @@ export async function exportMarkdownFolder(value) {
     const existing = await existingFile(directory, name);
     if (existing) {
       if (await (await existing.getFile()).text() !== note.content) throw new Error(`Export conflict: ${note.folder ? `${note.folder}/` : ''}${name} already exists with different content. Choose an empty destination or move the existing file; nothing has been overwritten.`);
-    } else pending.push(note);
+    } else pending.push({ folder: note.folder, name, content: note.content });
+  }
+  for (const image of images) {
+    const slash = image.path.lastIndexOf('/');
+    const folder = image.path.slice(0, slash);
+    const name = image.path.slice(slash + 1);
+    const expected = imageDataToBytes(image.data);
+    const directory = await existingDirectory(root, folder);
+    const existing = await existingFile(directory, name);
+    if (existing) {
+      const actual = new Uint8Array(await (await existing.getFile()).arrayBuffer());
+      if (actual.length !== expected.length || actual.some((byte, index) => byte !== expected[index])) {
+        throw new Error(`Export conflict: ${image.path} already exists with different content. Choose an empty destination or move the existing file; nothing has been overwritten.`);
+      }
+    } else pending.push({ folder, name, content: expected });
   }
   const directories = new Map([['', root]]);
   const getDirectory = async path => {
@@ -538,16 +570,16 @@ export async function exportMarkdownFolder(value) {
     return directory;
   };
   for (const folder of snapshot.folders) await getDirectory(folder);
-  for (const note of pending) {
-    const directory = await getDirectory(note.folder);
-    const name = `${note.title}.md`;
+  for (const item of pending) {
+    const directory = await getDirectory(item.folder);
+    const name = item.name;
     // Recheck because another writer may have created the file after preflight.
     if (await existingFile(directory, name)) throw new Error(`Export conflict: ${name} appeared during export. Choose a fresh destination; existing files were preserved.`);
     const handle = await directory.getFileHandle(name, { create: true });
     const stream = await handle.createWritable({ mode: 'exclusive', keepExistingData: true });
     try {
       if ((await handle.getFile()).size > 0) throw new Error(`Export conflict: ${name} changed during export; it was not overwritten.`);
-      await stream.write(note.content);
+      await stream.write(item.content);
       await stream.close();
     } catch (error) { await stream.abort?.(); throw error; }
   }

@@ -1,4 +1,5 @@
 import { serializeListDatabaseBlock } from './list-database.js';
+import { isLocalImageReference, resolveImageReference } from './images.js';
 
 export const SLASH_COMMANDS = [
   { id: 'text', label: 'Text', aliases: ['text'], description: 'Plain paragraph', category: 'Write', icon: 'T' },
@@ -8,6 +9,7 @@ export const SLASH_COMMANDS = [
   { id: 'todo', label: 'To-do checklist', aliases: ['todo', 'check'], description: 'Track a task with a checkbox', category: 'Write', icon: '☑' },
   { id: 'bullet', label: 'Bulleted list', aliases: ['bullet', 'ul'], description: 'An unordered list item', category: 'Write', icon: '•' },
   { id: 'numbered', label: 'Numbered list', aliases: ['number', 'ol'], description: 'An ordered list item', category: 'Write', icon: '1.' },
+  { id: 'image', label: 'Image / Photo', aliases: ['image', 'photo', 'picture', 'img'], description: 'Attach a photo into .images/', category: 'Build', icon: '🖼' },
   { id: 'table', label: 'Table', aliases: ['table'], description: 'An editable Markdown table', category: 'Build', icon: '⊞' },
   { id: 'sheet', label: 'Sheet', aliases: ['sheet', 'grid'], description: 'A spreadsheet grid with numeric column sums', category: 'Build', icon: '▦' },
   { id: 'graph', label: 'Graph / Diagram', aliases: ['graph', 'diagram', 'mermaid'], description: 'Flowchart, sequence, mindmap or pie chart', category: 'Build', icon: '◇' },
@@ -72,9 +74,10 @@ export function computeSheetTotals(rows) {
   });
 }
 
-const blockSignature = block => JSON.stringify([block.type, block.text, block.checked, block.language, block.rows, block.marker]);
+const blockSignature = block => JSON.stringify([block.type, block.text, block.checked, block.language, block.rows, block.marker, block.src, block.title]);
 const fenceOpening = line => /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line);
 const itemOpening = line => /^( {0,3})([-+*]|\d+[.)])\s+(?:\[([ xX])\](?:[ \t]+|$))?(.*)$/.exec(line);
+const imageLineOpening = line => /^!\[((?:\\.|[^\]\\\n])*)\]\((?:<((?:\\.|[^<>\\\n])*)>|((?:\\.|[^\s)\\])+))(?:\s+"([^"]*)")?\)[ \t]*$/.exec(line);
 
 function simpleBlock(line) {
   const heading = /^(#{1,3})[ \t]+(.*)$/.exec(line);
@@ -84,6 +87,15 @@ function simpleBlock(line) {
   if (item) return { type: item[3] !== undefined ? 'todo' : /^\d/.test(item[2]) ? 'numbered' : 'bullet', text: item[4], checked: item[3]?.toLowerCase() === 'x', marker: `${item[1]}${item[2]}` };
   if (/^> ?/.test(line)) return { type: 'callout', text: line.replace(/^> ?/, '') };
   if (/^\[\[[^\]\n]+\]\]$/.test(line)) return { type: 'link', text: line.slice(2, -2) };
+  const image = imageLineOpening(line);
+  if (image) {
+    return {
+      type: 'image',
+      text: image[1].replace(/\\([\\[\]])/g, '$1'),
+      src: (image[2] ?? image[3]).replace(/\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g, '$1'),
+      title: image[4] || '',
+    };
+  }
   return null;
 }
 
@@ -158,7 +170,14 @@ function blockMarkdown(block) {
     markdown = `${fence}${language}\n${text}\n${fence}`;
   } else if (block.type === 'divider') markdown = '---';
   else if (block.type === 'link') markdown = `[[${text}]]`;
-  else markdown = text;
+  else if (block.type === 'image') {
+    if (!block.src) markdown = '';
+    else {
+      const alt = text.replace(/[\r\n]/g, ' ').replace(/[\\[\]]/g, '\\$&');
+      const target = /[\s()]/.test(block.src) ? `<${block.src}>` : block.src;
+      markdown = block.title ? `![${alt}](${target} "${String(block.title).replace(/"/g, '\\"')}")` : `![${alt}](${target})`;
+    }
+  } else markdown = text;
   return block.eol && block.eol !== '\n' ? markdown.replace(/\n/g, block.eol) : markdown;
 }
 
@@ -188,14 +207,14 @@ const GRAPH_TEMPLATES = {
   'Pie chart': 'pie title Time well spent\n  "Creating" : 60\n  "Learning" : 25\n  "Planning" : 15',
 };
 let rendererPromise;
-const INLINE_MARKUP = /[*_~`]|\[\[|\]\(|<\/?u>/i;
+const INLINE_MARKUP = /[*_~`]|\[\[|\]\(|!\[|<\/?u>/i;
 let instanceSequence = 0;
 
 export function mountModernWrite(container, options = {}) {
   const document = container.ownerDocument;
   const window = document.defaultView;
   const instance = ++instanceSequence;
-  let settings = { body: '', readOnly: false, notes: [], fromNote: {}, markdownOptions: {}, ...options };
+  let settings = { body: '', readOnly: false, notes: [], images: [], fromNote: {}, markdownOptions: {}, ...options };
   let currentBody = String(settings.body ?? '');
   let blocks = parseMarkdownBlocks(currentBody);
   let destroyed = false;
@@ -360,11 +379,13 @@ export function mountModernWrite(container, options = {}) {
     if (type === 'callout') replacement.text = '**Note:** ';
     if (type === 'code') replacement.language = 'js';
     if (type === 'todo') replacement.checked = false;
+    if (type === 'image') replacement.src = '';
     blocks.splice(blocks.indexOf(block), 1, replacement);
     render();
     emit();
     focusBlock(replacement, type === 'callout');
     if (type === 'divider') newBlockAfter(replacement);
+    if (type === 'image') settings.onPickImage?.(replacement);
   }
 
   function blockKeydown(event, block, input) {
@@ -422,8 +443,11 @@ export function mountModernWrite(container, options = {}) {
       field.classList.toggle('has-formatting', marked);
       if (!marked) { shown.replaceChildren(); return; }
       rendererPromise ||= import('./markdown.js');
-      rendererPromise.then(({ markdownHtml }) => {
-        if (!destroyed && input.value === text) shown.innerHTML = markdownHtml(text, settings.notes, settings.fromNote, true, true);
+      rendererPromise.then(({ markdownHtml, hydrateVaultImages }) => {
+        if (!destroyed && input.value === text) {
+          shown.innerHTML = markdownHtml(text, settings.notes, settings.fromNote, true, true, settings.images);
+          hydrateVaultImages(shown, settings.images);
+        }
       }).catch(() => field.classList.remove('has-formatting'));
     };
     input.addEventListener('blur', paint);
@@ -655,6 +679,46 @@ export function mountModernWrite(container, options = {}) {
     details.addEventListener('toggle', () => { if (details.open) autosize(input); });
   }
 
+  function imageEditor(block, content) {
+    const figure = element('figure', 'modern-write-image');
+    const resolved = block.src ? resolveImageReference(block.src, settings.images, settings.fromNote) : null;
+    if (resolved) {
+      const img = element('img', 'note-image');
+      img.src = resolved.data;
+      img.alt = block.text || '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      figure.append(img);
+    } else if (!block.src) {
+      const placeholder = element('div', 'modern-write-image-empty');
+      if (settings.readOnly) placeholder.append(element('span', '', 'No photo attached.'));
+      else placeholder.append(button('Choose a photo to attach into .images/…', () => settings.onPickImage?.(block), 'modern-write-action'));
+      figure.append(placeholder);
+    } else if (isLocalImageReference(block.src, settings.fromNote)) {
+      const missing = element('span', 'blocked-image missing-image', `Image: ${block.text || block.src} · missing attachment`);
+      missing.title = 'Attached image not found in .images';
+      figure.append(missing);
+    } else {
+      const blocked = element('span', 'blocked-image', `Image: ${block.text || 'untitled'} · blocked for privacy`);
+      blocked.title = 'Images are blocked to prevent tracking';
+      figure.append(blocked);
+    }
+    if (!settings.readOnly) {
+      const controls = element('figcaption', 'modern-write-image-controls');
+      const caption = element('input', 'modern-write-image-caption');
+      caption.type = 'text';
+      caption.value = block.text || '';
+      caption.placeholder = 'Photo caption / alt text…';
+      caption.setAttribute('aria-label', 'Photo caption');
+      caption.addEventListener('input', () => { block.text = caption.value; emit(); });
+      controls.append(caption, button(block.src ? 'Replace photo' : 'Attach photo', () => settings.onPickImage?.(block)), button('Remove block', () => removeBlock(block), 'modern-write-action modern-write-remove'));
+      figure.append(controls);
+    } else if (block.text) {
+      figure.append(element('figcaption', 'modern-write-image-caption-readonly', block.text));
+    }
+    content.append(figure);
+  }
+
   function renderBlock(block) {
     const view = views.get(block);
     if (!view) return;
@@ -662,6 +726,7 @@ export function mountModernWrite(container, options = {}) {
     view.content.replaceChildren();
     if (['table', 'sheet'].includes(block.type)) tableEditor(block, view.content);
     else if (['graph', 'code', 'list'].includes(block.type)) sourceEditor(block, view.content);
+    else if (block.type === 'image') imageEditor(block, view.content);
     else if (block.type === 'divider') {
       view.content.append(element('hr'));
       if (!settings.readOnly) view.content.append(button('Continue writing', () => newBlockAfter(block)));
@@ -728,8 +793,29 @@ export function mountModernWrite(container, options = {}) {
     const after = event.clientY > box.top + box.height / 2;
     return { node, after, index: blocks.indexOf(block) + (after ? 1 : 0) };
   }
+  function activeBlockFrom(target) {
+    const node = target?.closest?.('.modern-write-block');
+    return (node && blocks.find(item => views.get(item)?.node === node)) || blocks.at(-1);
+  }
+  pane.addEventListener('paste', event => {
+    if (settings.readOnly || !settings.onAttachFiles) return;
+    const fromItems = [...(event.clipboardData?.items || [])]
+      .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+      .map(item => item.getAsFile())
+      .filter(Boolean);
+    const files = fromItems.length ? fromItems : [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'));
+    if (!files.length) return;
+    event.preventDefault();
+    settings.onAttachFiles(files, activeBlockFrom(event.target));
+  });
   canvas.addEventListener('dragover', event => {
-    if (!dragged) return;
+    if (!dragged) {
+      if (!settings.readOnly && settings.onAttachFiles && [...(event.dataTransfer?.items || [])].some(item => item.kind === 'file' && item.type.startsWith('image/'))) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }
+      return;
+    }
     const target = dropIndex(event);
     if (!target) return;
     event.preventDefault();
@@ -741,7 +827,14 @@ export function mountModernWrite(container, options = {}) {
     }
   });
   canvas.addEventListener('drop', event => {
-    if (!dragged) return;
+    if (!dragged) {
+      if (settings.readOnly || !settings.onAttachFiles) return;
+      const files = [...(event.dataTransfer?.files || [])].filter(file => file.type.startsWith('image/'));
+      if (!files.length) return;
+      event.preventDefault();
+      settings.onAttachFiles(files, activeBlockFrom(event.target));
+      return;
+    }
     event.preventDefault();
     const target = dropIndex(event);
     const block = dragged;
@@ -774,7 +867,8 @@ export function mountModernWrite(container, options = {}) {
       const readOnlyChanged = next.readOnly !== undefined && !!next.readOnly !== !!settings.readOnly;
       // The app passes a new array on every render, so compare the notes themselves.
       const sameNotes = next.notes === undefined || next.notes === settings.notes || (next.notes.length === settings.notes?.length && next.notes.every((note, index) => note === settings.notes[index]));
-      const contextChanged = !sameNotes || (next.fromNote !== undefined && next.fromNote !== settings.fromNote);
+      const sameImages = next.images === undefined || next.images === settings.images || (next.images.length === settings.images?.length && next.images.every((image, index) => image === settings.images[index]));
+      const contextChanged = !sameNotes || !sameImages || (next.fromNote !== undefined && next.fromNote !== settings.fromNote);
       settings = { ...settings, ...next };
       if (body !== currentBody || noteChanged || readOnlyChanged) {
         currentBody = body;
@@ -782,6 +876,7 @@ export function mountModernWrite(container, options = {}) {
         render();
       } else if (contextChanged) {
         for (const [block, view] of views) {
+          if (!sameImages && block.type === 'image') renderBlock(block);
           const picker = view.content.querySelector('.modern-write-page-picker');
           if (picker) {
             if (document.activeElement === picker) picker.dataset.refreshPending = 'true';
@@ -795,6 +890,27 @@ export function mountModernWrite(container, options = {}) {
           }
         }
       }
+    },
+    insertImages(items, targetBlock = null) {
+      if (destroyed || settings.readOnly || !items?.length) return;
+      let anchor = targetBlock && blocks.includes(targetBlock) ? targetBlock : blocks.at(-1);
+      items.forEach((item, index) => {
+        const src = String(item.relative).split('/').map(part => encodeURIComponent(part).replace(/[()]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+        if (index === 0 && anchor && ((anchor.type === 'image') || (anchor.type === 'text' && !anchor.text.trim()))) {
+          const replacement = { type: 'image', text: item.alt || '', src, before: anchor.before, after: anchor.after, eol: anchor.eol };
+          blocks.splice(blocks.indexOf(anchor), 1, replacement);
+          anchor = replacement;
+        } else {
+          const next = { type: 'image', text: item.alt || '', src, before: '\n\n' };
+          const at = anchor ? blocks.indexOf(anchor) : blocks.length - 1;
+          if (at === blocks.length - 1 && blocks[at]) { next.after = blocks[at].after; delete blocks[at].after; }
+          blocks.splice(at + 1, 0, next);
+          anchor = next;
+        }
+      });
+      render();
+      emit();
+      if (anchor) focusBlock(anchor);
     },
     focus() { if (!destroyed) focusBlock(blocks[0]); },
     destroy() {

@@ -16,6 +16,7 @@ import { buildGraph, mountGraph } from './graph.js';
 import { escapeHtml, extractOutline, extractTags, withNoteLink, referenceOccurrences, tagOccurrences } from './markdown-model.js';
 import { projectContains, storageOverview } from './projects.js';
 import { folderOverview, withFolderBanner, readFolderBanner } from './folders.js';
+import { extractLocalImageHrefs, imageMarkdownReference, readImageAttachment } from './images.js';
 import { renderHome } from './home.js';
 import { chooseDirectory } from './directory.js';
 import { isFolderHidden } from './folder-preferences.js';
@@ -87,6 +88,7 @@ let previewTimer;
 let pending = 0;
 let activeDialogTrigger;
 let bannerTarget = null;
+let imageAttachTarget = null;
 const drafts = new Map();
 const failedDrafts = new Set();
 let lastRendered = null;
@@ -418,9 +420,12 @@ function buildShell() {
   $('#role-indicator').setAttribute('role', 'status');
   $('#app').insertAdjacentHTML('beforeend', '<input id="folder-banner-file" type="file" accept="image/png,image/jpeg,image/webp" hidden />');
   $('#folder-banner-file').addEventListener('change', attachFolderBanner);
+  $('#app').insertAdjacentHTML('beforeend', '<input id="note-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />');
+  $('#note-image-file').addEventListener('change', attachPickedImages);
   const newPageBtn = $('.sidebar [data-action="new-note"]');
   newPageBtn.setAttribute('aria-describedby', 'creation-target');
   newPageBtn.insertAdjacentHTML('afterend', '<p id="creation-target" class="sr-only"></p>');
+  $('.note-toolbar-actions').insertAdjacentHTML('beforeend', button('attach-image', 'Attach photo (.images/)', 'gallery'));
   $('.note-toolbar-actions').insertAdjacentHTML('beforeend', button('insert-list-db', 'Insert list database (/list)', 'list'));
   $('.note-toolbar-actions').insertAdjacentHTML('beforeend', button('link-note', 'Link documentation', 'link'));
   $('.note-toolbar-actions').insertAdjacentHTML('beforeend', button('ai', 'Generate with AI', 'ai'));
@@ -459,6 +464,41 @@ function buildShell() {
   document.addEventListener('drop', dropNoteInFolder);
   $('#search').addEventListener('input', event => { query = event.target.value; renderTree(); });
   $('#editor').addEventListener('input', () => updateDraft({ content: $('#editor').value }, true));
+  const clipboardImages = event => {
+    const fromItems = [...(event.clipboardData?.items || [])]
+      .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+      .map(item => item.getAsFile())
+      .filter(Boolean);
+    return fromItems.length ? fromItems : [...(event.clipboardData?.files || [])].filter(file => file.type.startsWith('image/'));
+  };
+  $('#editor').addEventListener('paste', event => {
+    if (readonly()) return;
+    const files = clipboardImages(event);
+    if (!files.length) return;
+    event.preventDefault();
+    void run(() => attachImagesToNote(files));
+  });
+  $('#editor').addEventListener('dragover', event => {
+    if (readonly() || draggedNote) return;
+    if ([...(event.dataTransfer?.items || [])].some(item => item.kind === 'file' && item.type.startsWith('image/'))) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  });
+  $('#editor').addEventListener('drop', event => {
+    if (readonly() || draggedNote) return;
+    const files = [...(event.dataTransfer?.files || [])].filter(file => file.type.startsWith('image/'));
+    if (!files.length) return;
+    event.preventDefault();
+    void run(() => attachImagesToNote(files));
+  });
+  $('#note-view').addEventListener('paste', event => {
+    if (readonly() || event.defaultPrevented || event.target.closest('#modern-editor, #editor, #note-title, #tag-input')) return;
+    const files = clipboardImages(event);
+    if (!files.length) return;
+    event.preventDefault();
+    void run(() => attachImagesToNote(files));
+  });
   $('#tag-input').addEventListener('keydown', event => {
     if (event.key !== 'Enter' && event.key !== ',') return;
     event.preventDefault();
@@ -766,7 +806,14 @@ async function moveNote(id, folder) {
     if (selected === id) $('#note-folder').value = note.folder;
     throw new Error('A page with this title already exists in that folder. Rename one of the pages before moving it.');
   }
-  const draft = { ...note, folder, updatedAt: Date.now() };
+  const hrefs = extractLocalImageHrefs(note.content);
+  const remapped = hrefs.length ? await workspace.copyNoteImagesToFolder(note.folder, folder, hrefs) : new Map();
+  let content = note.content;
+  for (const [oldHref, nextRelative] of remapped) {
+    const encoded = nextRelative.split('/').map(part => encodeURIComponent(part).replace(/[()]/g, ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+    content = content.replaceAll(`(${oldHref})`, `(${encoded})`).replaceAll(`(<${oldHref}>)`, `(<${nextRelative}>)`);
+  }
+  const draft = { ...note, folder, content, updatedAt: Date.now() };
   drafts.set(id, draft);
   if (id === selected && folderFilter !== null && !projectContains(draft, folderFilter)) folderFilter = null;
   if (await persist(draft)) {
@@ -829,15 +876,18 @@ function renderNote() {
   $('#note-view').dataset.mode = displayMode;
   $('.note-content').dataset.mode = displayMode;
   document.querySelectorAll('button[data-mode]').forEach(control => { control.hidden = readonly() && control.dataset.mode !== 'preview'; control.setAttribute('aria-pressed', String(control.dataset.mode === displayMode)); });
-  document.querySelectorAll('[data-action="delete-note"], [data-action="link-note"], [data-action="insert-list-db"], [data-action="ai"], [data-action="ai-revise"], [data-revise-section]').forEach(control => { control.hidden = readonly(); });
+  document.querySelectorAll('[data-action="delete-note"], [data-action="attach-image"], [data-action="link-note"], [data-action="insert-list-db"], [data-action="ai"], [data-action="ai-revise"], [data-revise-section]').forEach(control => { control.hidden = readonly(); });
   if (displayMode === 'modern') {
     const body = propertiesBody(note.content);
     const mwOptions = {
       body,
       readOnly: readonly(),
       notes: visibleNotes(),
+      images: vaultImages(),
       fromNote: note,
       markdownOptions: markdownOptions(note, true),
+      onPickImage: block => openImagePicker(block),
+      onAttachFiles: (files, block) => void run(() => attachImagesToNote(files, block)),
       onChange: nextBody => {
         const latest = currentNote();
         if (!latest || latest.id !== note.id) return;
@@ -860,9 +910,64 @@ function renderNote() {
   previewTimer = setTimeout(renderPreview, changedNote ? 0 : 160);
 }
 
+function vaultImages() {
+  return workspace?.snapshot?.images || [];
+}
+function openImagePicker(block = null) {
+  const note = currentNote();
+  if (!note || readonly()) return;
+  imageAttachTarget = { noteId: note.id, block };
+  $('#note-image-file').click();
+}
+async function attachPickedImages(event) {
+  const files = [...(event.target.files || [])];
+  event.target.value = '';
+  const target = imageAttachTarget;
+  imageAttachTarget = null;
+  if (!files.length || readonly()) return;
+  const note = currentNote();
+  if (!note || (target && target.noteId !== note.id)) return;
+  await run(() => attachImagesToNote(files, target?.block || null));
+}
+async function attachImagesToNote(files, targetBlock = null) {
+  const note = currentNote();
+  if (!note || readonly() || !files?.length) return;
+  const attached = [];
+  for (const file of files) {
+    const prepared = await readImageAttachment(file);
+    attached.push(await workspace.attachImage({ folder: note.folder, name: prepared.name, mime: prepared.mime, data: prepared.data }));
+  }
+  const latest = currentNote();
+  if (!latest || latest.id !== note.id) return;
+  if (mode === 'modern' && modernWrite) {
+    modernWrite.update({ images: vaultImages() });
+    modernWrite.insertImages(attached, targetBlock);
+  } else {
+    const markdown = attached.map(item => imageMarkdownReference(item.relative, item.alt)).join('\n\n');
+    const editor = $('#editor');
+    const focused = document.activeElement === editor;
+    const start = focused ? editor.selectionStart : latest.content.length;
+    const end = focused ? editor.selectionEnd : latest.content.length;
+    const before = latest.content.slice(0, start);
+    const after = latest.content.slice(end);
+    const leading = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+    const trailing = !after || after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
+    const nextContent = `${before}${leading}${markdown}${trailing}${after}`;
+    editor.value = nextContent;
+    if (focused) {
+      const caret = before.length + leading.length + markdown.length;
+      editor.setSelectionRange(caret, caret);
+    }
+    void updateDraft({ content: nextContent }, true);
+    clearTimeout(previewTimer);
+    renderPreview();
+  }
+  notice(attached.length === 1 ? `Attached photo in ${attached[0].relative}.` : `Attached ${attached.length} photos in .images/.`);
+}
 function markdownOptions(hostNote, editableBlock = false) {
   return {
     customStatuses: collectionPreferences.customStatuses || [],
+    images: vaultImages(),
     readOnly: readonly(),
     onOpenNote: target => openNote(target?.id || target),
     onPatchProperties: (target, patch) => saveNoteProperties(target.id, target.content, patch),
@@ -1947,8 +2052,9 @@ async function importMarkdown(event) {
   if (readonly() || !files.length) return;
   await run(async () => {
     const imported = await importMarkdownFiles(files);
-    const count = await workspace.importNotes(imported.notes, imported.folders);
-    notice(`${count} Markdown note${count === 1 ? '' : 's'} imported. Existing notes were not overwritten.`);
+    const count = await workspace.importNotes(imported.notes, imported.folders, workspace.id, imported.images || []);
+    const imgCount = imported.images?.length || 0;
+    notice(`${count} Markdown note${count === 1 ? '' : 's'}${imgCount ? ` and ${imgCount} image${imgCount === 1 ? '' : 's'}` : ''} imported. Existing notes were not overwritten.`);
   });
 }
 // Files opened from Windows (Open with / default app) become notes, then the first one opens.
@@ -2052,6 +2158,7 @@ async function handleClick(event) {
   else if (action === 'views-all-folders') { folderFilter = null; creationFolder = null; renderChrome(); syncRoute(); }
   else if (action === 'properties') await run(() => propertiesDialog(control.dataset.id || selected));
   else if (action === 'repair-properties' && !readonly()) { $('#modal').close(); mode = 'edit'; openNote(control.dataset.id); $('#editor').focus(); }
+  else if (action === 'attach-image') openImagePicker();
   else if (action === 'insert-list-db') insertInlineListDatabase();
   else if (action === 'export-record') { const note = notes().find(item => item.id === control.dataset.id); if (note) { download(`${filename(note.title)}.md`, note.content, 'text/markdown;charset=utf-8'); notice('Original Markdown note exported with its properties.'); } }
   else if (action === 'graph') { view = 'graph'; $('.workspace-shell').classList.remove('sidebar-open', 'context-open'); renderChrome(); syncRoute(); }

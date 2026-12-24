@@ -1,9 +1,20 @@
 import fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { validatePath, validateSnapshot } from '../src/core.js';
 import { pathRegistry } from '../src/markdown-paths.js';
 import { localDirectoryPath } from '../src/directory.js';
+import { IMAGES_FOLDER, imageDataToBytes } from '../src/images.js';
+
+const exec = promisify(execFile);
+
+export async function hideDirectoryOnWindows(dirPath) {
+  if (process.platform !== 'win32') return;
+  try { await exec('attrib.exe', ['+h', dirPath], { windowsHide: true, timeout: 3000 }); }
+  catch { /* Best-effort OS hidden flag; leading dot still hides .images on POSIX and in Skrih. */ }
+}
 
 const pathKey = value => value.normalize('NFC').toLowerCase();
 const parentPath = value => value.includes('/') ? value.slice(0, value.lastIndexOf('/')) : '';
@@ -92,8 +103,15 @@ export async function exportMarkdown(value, rootPath) {
   const files = notes.map(note => {
     const relative = `${note.folder ? `${note.folder}/` : ''}${note.title}.md`;
     register(relative, 'file');
-    return { relative, note };
+    return { relative, folder: note.folder, name: `${note.title}.md`, content: Buffer.from(note.content, 'utf8') };
   });
+  for (const image of (snapshot.images || []).filter(item => !item.deleted)) {
+    register(image.path, 'file');
+    const dir = parentPath(image.path);
+    const parts = dir.split('/').filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) directories.add(parts.slice(0, i).join('/'));
+    files.push({ relative: image.path, folder: dir, name: path.posix.basename(image.path), content: Buffer.from(imageDataToBytes(image.data)) });
+  }
   const { assertDirectory, inspect } = await directoryAccess(rootPath);
 
   const orderedDirectories = [...directories].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
@@ -104,9 +122,9 @@ export async function exportMarkdown(value, rootPath) {
   }
   const pending = [];
   for (const file of files) {
-    const existing = present.get(file.note.folder) ? await inspect(file.relative, 'file') : null;
+    const existing = present.get(file.folder) ? await inspect(file.relative, 'file') : null;
     if (!existing) { pending.push(file); continue; }
-    const expected = Buffer.from(file.note.content, 'utf8');
+    const expected = file.content;
     if (existing.stat.size !== expected.length) throw conflict(file.relative, 'already exists with different content');
     const handle = await fs.open(existing.target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
     try {
@@ -122,21 +140,24 @@ export async function exportMarkdown(value, rootPath) {
   for (const relative of orderedDirectories) {
     if (await inspect(relative, 'directory')) continue;
     const directory = await assertDirectory(parentPath(relative));
-    try { await fs.mkdir(path.join(directory, relative.slice(parentPath(relative) ? parentPath(relative).length + 1 : 0)), { mode: 0o700 }); }
+    const leaf = relative.slice(parentPath(relative) ? parentPath(relative).length + 1 : 0);
+    const created = path.join(directory, leaf);
+    try { await fs.mkdir(created, { mode: 0o700 }); }
     catch (error) { if (error.code !== 'EEXIST') throw error; }
     await assertDirectory(relative);
+    if (leaf === IMAGES_FOLDER) await hideDirectoryOnWindows(created);
   }
-  for (const { relative, note } of pending) {
+  for (const { relative, folder, name, content } of pending) {
     if (await inspect(relative, 'file')) throw conflict(relative, 'appeared during export');
-    const directory = await assertDirectory(note.folder);
+    const directory = await assertDirectory(folder);
     let handle;
-    try { handle = await fs.open(path.join(directory, `${note.title}.md`), 'wx', 0o600); }
+    try { handle = await fs.open(path.join(directory, name), 'wx', 0o600); }
     catch (error) { if (error.code === 'EEXIST') throw conflict(relative, 'appeared during export'); throw error; }
     try {
       const current = await inspect(relative, 'file');
       const opened = await handle.stat();
       if (!current || !opened.isFile() || !sameEntry(current.stat, opened)) throw conflict(relative, 'changed before writing');
-      await handle.writeFile(note.content, 'utf8');
+      await handle.writeFile(content);
     } finally { await handle.close(); }
   }
   return notes.length;

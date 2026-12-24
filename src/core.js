@@ -1,4 +1,5 @@
 import { extractNoteTargets, resolveNoteLink } from './markdown-model.js';
+import { validateImages } from './images.js';
 
 export const EMPTY_VAULT = { notes: [], folders: [] };
 
@@ -28,7 +29,8 @@ export function validateSnapshot(value) {
     const parts = note.folder.split('/').filter(Boolean);
     for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
   }
-  return { notes, folders: [...folders].sort((a, b) => a.localeCompare(b)) };
+  const images = value.images === undefined ? [] : validateImages(value.images);
+  return images.length ? { notes, folders: [...folders].sort((a, b) => a.localeCompare(b)), images } : { notes, folders: [...folders].sort((a, b) => a.localeCompare(b)) };
 }
 
 export function noteLabel(note) {
@@ -69,7 +71,24 @@ export function mergeSnapshots(base, local, remote) {
     if (title !== note.title) notes[index] = { ...note, title, updatedAt: Date.now() };
   }
   const folders = [...new Set([...local.folders, ...remote.folders])].filter(folder => !base.folders.includes(folder) || (local.folders.includes(folder) && remote.folders.includes(folder)));
-  return validateSnapshot({ notes, folders });
+  const sameImage = (a, b) => a === b || (!!a && !!b && a.path === b.path && a.data === b.data && !!a.deleted === !!b.deleted);
+  const baseImages = new Map((base.images || []).map(item => [item.path, item]));
+  const localImages = new Map((local.images || []).map(item => [item.path, item]));
+  const remoteImages = new Map((remote.images || []).map(item => [item.path, item]));
+  const images = [];
+  for (const path of new Set([...baseImages.keys(), ...localImages.keys(), ...remoteImages.keys()])) {
+    const before = baseImages.get(path), left = localImages.get(path), right = remoteImages.get(path);
+    if (sameImage(left, right) || sameImage(right, before)) {
+      if (left) images.push(left);
+    } else if (sameImage(left, before)) {
+      if (right) images.push(right);
+    } else if (right) {
+      images.push(right);
+    } else if (left) {
+      images.push(left);
+    }
+  }
+  return validateSnapshot(images.length ? { notes, folders, images } : { notes, folders });
 }
 
 export function linksFor(note, notes) {
