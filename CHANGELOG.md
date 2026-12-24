@@ -1,5 +1,10 @@
 # Changelog
 
+## Skrih 1.7.2
+
+- **Photo attachments in hidden `.images/` folders:** paste, drag-and-drop, pick from the toolbar, or insert via `/image` in Write mode to save photos into a hidden `.images/` folder alongside the note's folder and reference them in Markdown as `![caption](.images/filename)`.
+- **Shown inline, privacy preserved:** local `.images/` attachments render in Write, Read, Split, and folder overview views (and travel with JSON backups, Markdown folder export/import, and desktop linked folders), while remote image URLs remain blocked to prevent tracking.
+
 ## Skrih 1.7.1
 
 - **Renamed to Skrih throughout:** the app, its window and dialogs, the installer (`Skrih-1.7.1-windows-x64-setup.exe`), the Android app label and APK, the web app manifest, backup and export file names, and the documentation.
