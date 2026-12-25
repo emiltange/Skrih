@@ -63,8 +63,19 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
       },
       image({ href, text, title }) { return imageMarkup(href, text, title, images, fromNote); },
       code({ text, lang }) {
-        if (['nitrobison-list', 'list-database'].includes(lang?.trim().toLowerCase())) return `<div class="list-db-block" data-list-db-index="${listBlockIndex++}"><pre class="list-db-source">${escapeHtml(text)}</pre></div>`;
-        if (lang?.trim().toLowerCase() === 'mermaid') return `<div class="mermaid-block"><pre class="mermaid-source">${escapeHtml(text)}</pre></div>`;
+        const lower = lang?.trim().toLowerCase();
+        if (['nitrobison-list', 'list-database'].includes(lower)) return `<div class="list-db-block" data-list-db-index="${listBlockIndex++}"><pre class="list-db-source">${escapeHtml(text)}</pre></div>`;
+        if (lower === 'skrih-canvas') {
+          let summary = 'Interactive Skrih Canvas board';
+          try {
+            const parsed = JSON.parse(text);
+            const nodeCount = Array.isArray(parsed?.nodes) ? parsed.nodes.length : 0;
+            const edgeCount = Array.isArray(parsed?.edges) ? parsed.edges.length : 0;
+            summary = `${nodeCount} ${nodeCount === 1 ? 'card' : 'cards'} · ${edgeCount} ${edgeCount === 1 ? 'arrow' : 'arrows'}`;
+          } catch { summary = 'Invalid canvas JSON — repair in Markdown mode'; }
+          return `<div class="skrih-canvas-preview"><p><strong>Skrih Canvas</strong> · ${escapeHtml(summary)}</p><button type="button" class="fb-btn fb-btn--secondary" data-mode="canvas">Open interactive canvas</button></div>`;
+        }
+        if (lower === 'mermaid') return `<div class="mermaid-block"><pre class="mermaid-source">${escapeHtml(text)}</pre></div>`;
         return `<pre><code>${escapeHtml(text)}</code></pre>`;
       },
     },
