@@ -1,5 +1,11 @@
 # Changelog
 
+## Skrih 1.8.0
+
+- **Skrih Canvas (visual brainstorming & architecture boards):** create interactive boards saved as portable `.md` files with a fenced ```` ```skrih-canvas ```` block and standard `[[Linked Page]]` wikilinks (working automatically with search, backlinks, the Knowledge Graph, cloud sync, and linked folders). Includes draggable cards, 20 Draw.io shapes, searchable Vault Pages (drop onto any card to link), 14 snap points per tile (+ `Shift` free mode), customizable Straight/Elbow/Curved arrows with fixed length-scaled bend handles, ~1.2s hold-to-attach Domain zones, resizable & minimizable Palette/Inspector panes, and right-click context menus.
+- **Browser-style page tabs:** open multiple notes and canvases in a scrollable tab strip attached to the top of the sheet, with per-workspace persistence, middle-click close, and quick `+` page/canvas actions.
+- **Writing style in the right sidebar:** moved the `Write` / `Markdown` / `Read` / `Split` (and `Canvas` on canvas notes) mode switcher into a compact 2×2 pill grid at the top of Note details.
+
 ## Skrih 1.7.2
 
 - **Photo attachments in hidden `.images/` folders:** paste, drag-and-drop, pick from the toolbar, or insert via `/image` in Write mode to save photos into a hidden `.images/` folder alongside the note's folder and reference them in Markdown as `![caption](.images/filename)`.

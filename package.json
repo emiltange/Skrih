@@ -1,6 +1,6 @@
 {
   "name": "skrih-markdown",
-  "version": "1.7.2",
+  "version": "1.8.0",
   "description": "Offline-first Markdown workspace with connected notes, graphs and optional cloud sync.",
   "author": "Skrih contributors",
   "main": "desktop/main.js",
