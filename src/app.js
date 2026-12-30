@@ -32,7 +32,10 @@ import { findListCommand, insertListDatabaseMarkdown, updateListDatabaseBlock } 
 import { mountTitlebar } from './titlebar.js';
 import { mountModernWrite } from './modern-write.js';
 import { openTab, closeTab, reconcileTabs, tabsStorageKey } from './tabs.js';
-import { isCanvasMarkdown, parseCanvasMarkdown, serializeCanvasMarkdown, createBlankCanvasData } from './canvas-model.js';
+import { isCanvasMarkdown, parseCanvasMarkdown, serializeCanvasMarkdown, createBlankCanvasData, renderCanvasSceneToPngDataUrl } from './canvas-model.js';
+import { allocateCanvasPath, canvasMarkdownReference } from './canvases.js';
+import { createTask } from './tasks.js';
+import { extractDocChecklistItems, toggleDocChecklistItem } from './doc-checklist.js';
 import { mountCanvasEditor } from './canvas-view.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -114,8 +117,19 @@ let aiChat = null;
 let modernWrite = null;
 let canvasEditor = null;
 let canvasEditorNoteId = null;
+let selectedCanvasId = null;
+let canvasReturnNoteId = null;
+let dedicatedCanvasEditor = null;
+let dedicatedCanvasMountedId = null;
 let openTabs = [];
 let lastScrolledTab = null;
+
+function vaultCanvases() {
+  return (workspace?.snapshot?.canvases || []).filter(item => !item.deleted);
+}
+function activeTasks() {
+  return (workspace?.snapshot?.tasks || []).filter(item => !item.deleted);
+}
 
 function loadOpenTabs() {
   try {
@@ -333,10 +347,11 @@ function buildShell() {
   $('#app').innerHTML = `<div class="workspace-shell">
     <nav class="app-rail" aria-label="Primary navigation"><a class="brand-mark" href="${html(location.pathname + location.search)}" data-action="home" aria-label="Skrih home"><img src="/logo.png" alt="" /></a><div class="rail-main">${button('home', 'Home', 'home')}${button('notes', 'Notes', 'notes')}${button('graph', 'Knowledge graph', 'graph')}</div><div class="rail-bottom">${button('tags', 'Find tag usage', 'hash')}${nativeDesktop ? '' : button('install', 'Install Skrih', 'download')}${button('settings', 'Settings', 'settings')}</div></nav>
     <header class="topbar"><div class="topbar-brand">${button('sidebar', 'Toggle note browser', 'menu', 'aria-controls="sidebar" aria-expanded="false"')}<a href="${html(location.pathname + location.search)}" data-action="home" class="wordmark" aria-label="Skrih home">Skrih<span class="brand-period">.</span></a><span class="brand-divider"></span><button type="button" id="workspace-label" class="topbar-workspace-btn" data-action="workspace-menu" aria-haspopup="menu">Personal workspace</button></div><nav id="views-topbar-navigation" class="topbar-menu" aria-label="Views navigation" hidden></nav></header>
-    <aside class="sidebar" id="sidebar" aria-label="Note browser"><button type="button" class="sidebar-workspace-switcher" id="sidebar-workspace-btn" data-action="workspace-menu" aria-haspopup="menu"><span class="sidebar-workspace-badge" id="sidebar-workspace-badge">P</span><span class="sidebar-workspace-name" id="sidebar-workspace-name">Personal workspace</span>${icon('chevrons')}</button><label class="search-box">${icon('search')}<input id="search" type="search" placeholder="Search or jump…" autocomplete="off" aria-label="Search notes" /><kbd>Ctrl+K</kbd></label><div class="sidebar-quick-actions"><button class="sidebar-action" data-action="home">${icon('home')}<span>Home</span></button><button class="sidebar-action" data-action="ai-chat">${icon('ai')}<span>Skrih AI</span></button><button class="sidebar-action" data-action="new-note">${icon('new-page')}<span>New page</span></button><button class="sidebar-action" data-action="new-canvas">${icon('canvas')}<span>New canvas</span></button><button class="sidebar-action" data-action="all-notes">${icon('book')}<span>Library</span><small id="note-count"></small></button><button class="sidebar-action" data-action="checklist">${icon('check')}<span>Checklist</span></button><button class="sidebar-action" data-action="views">${icon('views')}<span>Task views</span></button></div><div class="sidebar-section"><span class="fb-eyebrow" id="browser-heading">Folders &amp; pages</span>${button('new-folder', 'Create folder', 'folder-plus')}</div><div id="note-tree" class="note-tree"></div><div class="sidebar-footer"><span class="local-indicator"><span class="status-dot"></span><span id="save-status" role="status">Opening vault…</span></span></div><div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0" aria-valuemin="${SIDEBAR_MIN}" aria-valuemax="${SIDEBAR_MAX}"></div></aside>
-    <main id="main" class="main-workspace" tabindex="-1"><div id="error-banner" class="error-banner" role="alert" hidden><span id="error-text"></span><button id="retry-error" class="fb-btn fb-btn--secondary">Try again</button><button class="fb-icon-btn" data-action="dismiss-error" aria-label="Dismiss error">×</button></div><div id="sample-banner" class="sample-banner" hidden><span class="fb-pill">Sample vault</span><span>A few ideas to help you find your feet. Make them yours.</span></div><nav id="page-tabs-bar" class="page-tabs-bar" aria-label="Open pages" hidden><div id="page-tabs-list" class="page-tabs-list"></div><div class="page-tabs-actions"><button type="button" class="page-tab-action" data-action="new-note" title="New page tab" aria-label="New page tab">${icon('plus')}</button><button type="button" class="page-tab-action" data-action="new-canvas" title="New canvas tab" aria-label="New canvas tab">${icon('canvas')}</button></div></nav><div id="note-view" class="note-view"><div class="note-toolbar"><div class="breadcrumb" id="breadcrumb"></div><div class="note-toolbar-actions"><span id="note-save-status" class="note-save-status" role="status"></span>${button('note-details', 'Toggle outline, writing mode and backlinks', 'panel', 'aria-controls="context-panel" aria-expanded="false"')}${button('export-note', 'Export note as Markdown', 'download')}${button('delete-note', 'Delete note', 'trash')}</div></div><div class="note-heading"><div class="note-tagbar" id="note-tagbar"><span id="tag-chips" class="note-tag-chips"></span><input id="tag-input" class="tag-input" placeholder="Add tag…" maxlength="60" autocomplete="off" aria-label="Add a tag" /></div><label class="sr-only" for="note-title">Note title</label><input id="note-title" class="note-title" placeholder="Untitled note" maxlength="200" /><div class="note-metadata"><span id="note-date"></span><span>·</span><span id="word-count"></span><span id="role-indicator" class="fb-pill" hidden>Read-only</span><label class="note-folder-label">Folder <select id="note-folder" aria-label="Move note to folder"></select></label></div></div><div class="note-content" data-mode="preview"><section class="editor-pane" aria-label="Markdown editor"><div class="pane-label">Markdown <span>Plain text. Endless possibility.</span></div><textarea id="editor" aria-label="Markdown content" spellcheck="true" placeholder="Start with a thought…"></textarea></section><section id="modern-editor" class="modern-editor-host" aria-label="Block editor"></section><section id="canvas-editor" class="canvas-editor-host" aria-label="Visual canvas editor"></section><article id="preview" class="markdown-body" aria-label="Rendered note"></article></div><footer class="note-footer"><span>${icon('book')} <span id="note-footer-label">A little more connected.</span></span><span>Markdown, made yours.</span></footer></div><div id="graph-view" class="graph-view" hidden></div><div id="empty-view" class="empty-view" hidden><div class="empty-symbol">${icon('notes')}</div><span class="fb-eyebrow">Room for something new</span><h2>No notes yet.</h2><p>A thought, a question, a little spark.<br />Your next idea can start right here.</p><button class="fb-btn fb-btn--primary" data-action="new-note">${icon('plus')}Create your first note</button></div></main>
-    <aside id="context-panel" class="context-panel" aria-label="Note connections"><div class="context-title"><span class="fb-eyebrow">Note details</span>${button('note-details', 'Close note details', 'close')}</div><section class="context-mode-section" aria-label="Writing style"><div class="context-mode-header"><span class="fb-eyebrow">Writing style</span><span id="context-mode-badge" class="context-mode-badge">Write</span></div><div class="view-switch view-switch--grid" role="group" aria-label="Note display mode"><button type="button" data-mode="canvas" aria-pressed="false" hidden title="Interactive visual canvas">${icon('canvas')}<span>Canvas</span></button><button type="button" data-mode="modern" aria-pressed="true" title="Block editor with slash commands">${icon('edit')}<span>Write</span></button><button type="button" data-mode="edit" aria-pressed="false" title="Edit the raw Markdown source">${icon('notes')}<span>Markdown</span></button><button type="button" data-mode="preview" aria-pressed="false" title="Clean reading view">${icon('book')}<span>Read</span></button><button type="button" data-mode="split" aria-pressed="false" title="Markdown and preview side by side">${icon('panel')}<span>Split</span></button></div></section><div id="outline"></div><details class="context-section" id="note-tags"><summary>Tags <span id="tag-count" class="fb-pill">0</span></summary><div id="tag-list" class="note-tags"></div></details><details class="context-section" id="linked-documents"><summary>Linked documentation <span id="connection-count" class="fb-pill">0</span></summary><h3 class="fb-heading">References <span id="outgoing-count" class="fb-meta"></span></h3><div id="outgoing-links"></div><h3 class="fb-heading">Backlinks <span id="backlink-count" class="fb-meta"></span></h3><div id="backlinks"></div></details><button class="fb-btn fb-btn--secondary context-link-action" data-action="link-note">${icon('link')}Link documentation</button><section class="context-revise-section" data-revise-section aria-labelledby="context-revise-heading"><div class="context-revise-header"><span class="fb-eyebrow" id="context-revise-heading">Revise Page</span><span class="fb-pill">AI</span></div><p class="context-revise-copy">Send this note’s Markdown with a change request and review every edit before applying.</p><button type="button" class="fb-btn fb-btn--secondary context-revise-btn" data-action="ai-revise">${icon('ai')}Revise page with AI</button></section><div class="context-tip"><span class="fb-eyebrow">Connected ideas</span><p>Use <code>[[a note title]]</code> or Link documentation to connect notes. Add <code>#topic</code> tags to organize them.</p></div></aside>
+    <aside class="sidebar" id="sidebar" aria-label="Note browser"><button type="button" class="sidebar-workspace-switcher" id="sidebar-workspace-btn" data-action="workspace-menu" aria-haspopup="menu"><span class="sidebar-workspace-badge" id="sidebar-workspace-badge">P</span><span class="sidebar-workspace-name" id="sidebar-workspace-name">Personal workspace</span>${icon('chevrons')}</button><label class="search-box">${icon('search')}<input id="search" type="search" placeholder="Search or jump…" autocomplete="off" aria-label="Search notes" /><kbd>Ctrl+K</kbd></label><div class="sidebar-quick-actions"><button class="sidebar-action" data-action="home">${icon('home')}<span>Home</span></button><button class="sidebar-action" data-action="ai-chat">${icon('ai')}<span>Skrih AI</span></button><button class="sidebar-action" data-action="new-note">${icon('new-page')}<span>New page</span></button><button class="sidebar-action" data-action="canvases">${icon('canvas')}<span>Canvases</span><small id="canvas-count"></small></button><button class="sidebar-action" data-action="all-notes">${icon('book')}<span>Library</span><small id="note-count"></small></button><button class="sidebar-action" data-action="checklist">${icon('check')}<span>Checklist</span></button><button class="sidebar-action" data-action="views">${icon('views')}<span>Task views</span></button></div><div class="sidebar-section"><span class="fb-eyebrow" id="browser-heading">Folders &amp; pages</span>${button('new-folder', 'Create folder', 'folder-plus')}</div><div id="note-tree" class="note-tree"></div><div class="sidebar-footer"><span class="local-indicator"><span class="status-dot"></span><span id="save-status" role="status">Opening vault…</span></span></div><div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Resize side panel" tabindex="0" aria-valuemin="${SIDEBAR_MIN}" aria-valuemax="${SIDEBAR_MAX}"></div></aside>
+    <main id="main" class="main-workspace" tabindex="-1"><div id="error-banner" class="error-banner" role="alert" hidden><span id="error-text"></span><button id="retry-error" class="fb-btn fb-btn--secondary">Try again</button><button class="fb-icon-btn" data-action="dismiss-error" aria-label="Dismiss error">×</button></div><div id="sample-banner" class="sample-banner" hidden><span class="fb-pill">Sample vault</span><span>A few ideas to help you find your feet. Make them yours.</span></div><nav id="page-tabs-bar" class="page-tabs-bar" aria-label="Open pages" hidden><div id="page-tabs-list" class="page-tabs-list"></div><div class="page-tabs-actions"><button type="button" class="page-tab-action" data-action="new-note" title="New page tab" aria-label="New page tab">${icon('plus')}</button></div></nav><div id="note-view" class="note-view"><div class="note-toolbar"><div class="breadcrumb" id="breadcrumb"></div><div class="note-toolbar-actions"><span id="note-save-status" class="note-save-status" role="status"></span>${button('note-details', 'Toggle outline, view mode and backlinks', 'panel', 'aria-controls="context-panel" aria-expanded="false"')}${button('export-note', 'Export note as Markdown', 'download')}${button('delete-note', 'Delete note', 'trash')}</div></div><div class="note-heading"><div class="note-tagbar" id="note-tagbar"><span id="tag-chips" class="note-tag-chips"></span><input id="tag-input" class="tag-input" placeholder="Add tag…" maxlength="60" autocomplete="off" aria-label="Add a tag" /></div><label class="sr-only" for="note-title">Note title</label><input id="note-title" class="note-title" placeholder="Untitled note" maxlength="200" /><div class="note-metadata"><span id="note-date"></span><span>·</span><span id="word-count"></span><span id="role-indicator" class="fb-pill" hidden>Read-only</span><label class="note-folder-label">Folder <select id="note-folder" aria-label="Move note to folder"></select></label></div></div><div class="note-content" data-mode="preview"><section class="editor-pane" aria-label="Markdown editor"><div class="pane-label">Markdown <span>Plain text. Endless possibility.</span></div><textarea id="editor" aria-label="Markdown content" spellcheck="true" placeholder="Start with a thought…"></textarea></section><section id="modern-editor" class="modern-editor-host" aria-label="Block editor"></section><section id="canvas-editor" class="canvas-editor-host" aria-label="Visual canvas editor"></section><article id="preview" class="markdown-body" aria-label="Rendered note"></article></div><footer class="note-footer"><span>${icon('book')} <span id="note-footer-label">A little more connected.</span></span><span>Markdown, made yours.</span></footer></div><div id="graph-view" class="graph-view" hidden></div><div id="empty-view" class="empty-view" hidden><div class="empty-symbol">${icon('notes')}</div><span class="fb-eyebrow">Room for something new</span><h2>No notes yet.</h2><p>A thought, a question, a little spark.<br />Your next idea can start right here.</p><button class="fb-btn fb-btn--primary" data-action="new-note">${icon('plus')}Create your first note</button></div></main>
+    <aside id="context-panel" class="context-panel" aria-label="Note connections"><div class="context-title"><span class="fb-eyebrow">Note details</span>${button('note-details', 'Close note details', 'close')}</div><section class="context-mode-section" aria-label="View mode"><div class="context-mode-header"><span class="fb-eyebrow">View</span><span id="context-mode-badge" class="context-mode-badge">Write</span></div><div class="view-switch view-switch--icons" role="group" aria-label="Note display mode"><button type="button" data-mode="canvas" aria-pressed="false" hidden title="Canvas" aria-label="Canvas mode">${icon('canvas')}</button><button type="button" data-mode="modern" aria-pressed="true" title="Write (Blocks)" aria-label="Write mode">${icon('edit')}</button><button type="button" data-mode="edit" aria-pressed="false" title="Source (Markdown)" aria-label="Markdown source mode">${icon('notes')}</button><button type="button" data-mode="preview" aria-pressed="false" title="Read (Preview)" aria-label="Read mode">${icon('book')}</button><button type="button" data-mode="split" aria-pressed="false" title="Split (Source &amp; Read)" aria-label="Split mode">${icon('panel')}</button></div></section><div id="outline"></div><details class="context-section" id="note-tags"><summary>Tags <span id="tag-count" class="fb-pill">0</span></summary><div id="tag-list" class="note-tags"></div></details><details class="context-section" id="linked-documents"><summary>Linked documentation <span id="connection-count" class="fb-pill">0</span></summary><h3 class="fb-heading">References <span id="outgoing-count" class="fb-meta"></span></h3><div id="outgoing-links"></div><h3 class="fb-heading">Backlinks <span id="backlink-count" class="fb-meta"></span></h3><div id="backlinks"></div></details><button class="fb-btn fb-btn--secondary context-link-action" data-action="link-note">${icon('link')}Link documentation</button><section class="context-revise-section" data-revise-section aria-labelledby="context-revise-heading"><div class="context-revise-header"><span class="fb-eyebrow" id="context-revise-heading">Revise Page</span><span class="fb-pill">AI</span></div><p class="context-revise-copy">Send this note’s Markdown with a change request and review every edit before applying.</p><button type="button" class="fb-btn fb-btn--secondary context-revise-btn" data-action="ai-revise">${icon('ai')}Revise page with AI</button></section><div class="context-tip"><span class="fb-eyebrow">Connected ideas</span><p>Use <code>[[a note title]]</code> or Link documentation to connect notes. Add <code>#topic</code> tags to organize them.</p></div></aside>
   </div><div id="announcement" class="announcement" role="status" aria-live="polite"></div><dialog id="modal" class="fb-dialog"></dialog><input id="markdown-files" type="file" accept=".md,text/markdown" multiple hidden /><input id="markdown-folder" type="file" webkitdirectory multiple hidden /><input id="backup-file" type="file" accept=".json,application/json" hidden />`;
+  $('.rail-main').insertAdjacentHTML('beforeend', button('canvases', 'Canvases', 'canvas'));
   $('.rail-main').insertAdjacentHTML('beforeend', button('views', 'Task views', 'views'));
   $('.rail-bottom').insertAdjacentHTML('afterbegin', button('ai-chat', 'Skrih AI', 'ai'));
   const noteBrowser = document.createElement('div');
@@ -401,6 +416,11 @@ function buildShell() {
   aiChatPage.className = 'ai-chat-view';
   aiChatPage.hidden = true;
   $('#main').insertBefore(aiChatPage, $('#note-view'));
+  const canvasPage = document.createElement('section');
+  canvasPage.id = 'canvas-view';
+  canvasPage.className = 'canvas-feature-view';
+  canvasPage.hidden = true;
+  $('#main').insertBefore(canvasPage, $('#note-view'));
   aiChat = createAIChatController({
     getSettings: () => ({ endpoint: aiSettings.endpoint, model: aiSettings.model, apiKey: aiSettings.apiKey }),
     getVisibleNotes: () => visibleNotes(),
@@ -546,7 +566,35 @@ function buildShell() {
     renderNote();
     $('#tag-input').focus();
   });
+  $('#preview').addEventListener('change', event => {
+    const checkbox = event.target.closest('input.doc-task-checkbox');
+    if (!checkbox || readonly()) return;
+    const note = currentNote();
+    if (!note) return;
+    const idx = Number(checkbox.dataset.taskIndex);
+    if (!Number.isInteger(idx)) return;
+    const nextContent = toggleDocChecklistItem(note.content, idx);
+    if (nextContent !== note.content) {
+      $('#editor').value = nextContent;
+      void updateDraft({ content: nextContent });
+      renderPreview();
+    }
+  });
+  $('#preview').addEventListener('click', event => {
+    const canvasTrigger = event.target.closest('[data-open-canvas]');
+    if (!canvasTrigger) return;
+    event.preventDefault();
+    canvasReturnNoteId = selected;
+    openCanvas(canvasTrigger.dataset.openCanvas);
+  });
   $('#note-title').addEventListener('input', () => updateDraft({ title: $('#note-title').value.trim() || 'Untitled note' }, true));
+  $('#note-title').addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      if (mode === 'modern') modernWrite?.focus();
+      else $('#editor')?.focus();
+    }
+  });
   $('#note-folder').addEventListener('change', () => void run(() => moveNote(selected, $('#note-folder').value)));
   $('#retry-error').addEventListener('click', () => lastRetry?.());
   $('#markdown-files').addEventListener('change', importMarkdown);
@@ -610,9 +658,16 @@ function renderChrome() {
   $('.workspace-shell').classList.toggle('is-folder', view === 'folder');
   $('.workspace-shell').classList.toggle('is-views', view === 'views');
   $('.workspace-shell').classList.toggle('is-ai-chat', view === 'ai-chat');
+  $('.workspace-shell').classList.toggle('is-canvas', view === 'canvas');
   $('.workspace-shell').classList.toggle('is-views-topbar', compactViews);
   $('#collection-view').hidden = view !== 'views';
   $('#ai-chat-view').hidden = view !== 'ai-chat';
+  $('#canvas-view').hidden = view !== 'canvas';
+  if (view !== 'canvas' && dedicatedCanvasEditor) {
+    dedicatedCanvasEditor.destroy();
+    dedicatedCanvasEditor = null;
+    dedicatedCanvasMountedId = null;
+  }
   $('#note-browser-controls').hidden = view === 'graph' || (view === 'views' && !compactViews);
   $('#views-side-navigation').hidden = !(view === 'views' && !compactViews);
   $('#views-topbar-navigation').hidden = !compactViews;
@@ -626,6 +681,8 @@ function renderChrome() {
   $('#sidebar-workspace-name').textContent = workspaceName;
   $('#sidebar-workspace-badge').textContent = (workspaceName.trim()[0] || 'W').toUpperCase();
   $('#note-count').textContent = `${visibleNotes().length}`;
+  const canvasCountEl = $('#canvas-count');
+  if (canvasCountEl) canvasCountEl.textContent = `${vaultCanvases().length}`;
   renderSaveStatus();
   $('#sample-banner').hidden = view !== 'note' && view !== 'graph' || !scoped.some(note => note.id.startsWith('10000000-0000-4000-8000-'));
   if (view === 'home') {
@@ -644,25 +701,26 @@ function renderChrome() {
   $('#empty-view h2').textContent = folderFilter === null ? 'No notes yet.' : 'No notes in this project yet.';
   $('#empty-view p').textContent = folderFilter === null ? 'A thought, a question, a little spark. Your next idea can start right here.' : 'Create your first note here. It will stay in this project.';
   document.querySelectorAll('[data-action="new-note"], [data-action="new-canvas"], [data-action="new-folder"], [data-action="new-project"], [data-action="delete-note"], [data-action="link-note"], [data-action="insert-list-db"]').forEach(control => { control.disabled = readonly(); });
-  for (const [action, target] of [['home', 'home'], ['notes', 'note'], ['graph', 'graph'], ['views', 'views'], ['ai-chat', 'ai-chat']]) $('.app-rail button[data-action="' + action + '"]')?.setAttribute('aria-current', view === target ? 'page' : 'false');
-  for (const [action, activeView] of [['home', view === 'home'], ['ai-chat', view === 'ai-chat'], ['views', view === 'views']]) {
+  for (const [action, target] of [['home', 'home'], ['notes', 'note'], ['canvases', 'canvas'], ['graph', 'graph'], ['views', 'views'], ['ai-chat', 'ai-chat']]) $('.app-rail button[data-action="' + action + '"]')?.setAttribute('aria-current', view === target ? 'page' : 'false');
+  for (const [action, activeView] of [['home', view === 'home'], ['ai-chat', view === 'ai-chat'], ['canvases', view === 'canvas'], ['views', view === 'views']]) {
     const btn = $(`.sidebar-quick-actions [data-action="${action}"]`);
     if (btn) { btn.classList.toggle('is-active', activeView); btn.setAttribute('aria-current', activeView ? 'page' : 'false'); }
   }
   if (view !== 'graph') renderTree();
   renderTabs();
   renderNote();
+  if (view === 'canvas') renderCanvasFeatureView();
   if (view === 'folder') renderFolderPage();
   if (view === 'views') {
     const inactiveNav = compactViews ? $('#views-side-navigation') : $('#views-topbar-navigation');
     if (inactiveNav) inactiveNav.innerHTML = '';
     renderCollections($('#collection-view'), {
-      notes: visibleNotes(), folder: folderFilter, ...collectionPreferences, readOnly: readonly(), folderPreferences: workspace.folderPreferences,
+      notes: visibleNotes(), tasks: activeTasks(), folder: folderFilter, ...collectionPreferences, readOnly: readonly(), folderPreferences: workspace.folderPreferences,
       navigation: compactViews ? $('#views-topbar-navigation') : $('#views-side-navigation'),
       isCompactNav: compactViews,
-      onPatch: (record, patch) => saveNoteProperties(record.note.id, record.note.content, patch), onPreference: changeViewPreferences, onError: report,
+      onPatch: (record, patch) => workspace.saveTask({ ...record.task, ...patch }), onPreference: changeViewPreferences, onError: report,
       onFolder: folder => { folderFilter = folder; creationFolder = folder; renderChrome(); syncRoute(); },
-      onCreateNote: ({ folder, status }) => createNoteWithProperties({ folder, status, openAfter: true }),
+      onCreateNote: ({ folder, status }) => taskDialog(null, { folder, status }),
       onAddSwimlane: addSwimlane,
       onRemoveSwimlane: removeSwimlane,
     });
@@ -1008,9 +1066,12 @@ function renderNote() {
         readOnly: readonly(),
         notes: visibleNotes(),
         images: vaultImages(),
+        canvases: vaultCanvases(),
         fromNote: note,
         markdownOptions: markdownOptions(note, true),
         onPickImage: block => openImagePicker(block),
+        onPickCanvas: block => embedCanvasPickerDialog(block),
+        onOpenCanvas: id => { canvasReturnNoteId = note.id; openCanvas(id); },
         onAttachFiles: (files, block) => void run(() => attachImagesToNote(files, block)),
         onChange: nextBody => {
           const latest = currentNote();
@@ -1093,6 +1154,7 @@ function markdownOptions(hostNote, editableBlock = false) {
   return {
     customStatuses: collectionPreferences.customStatuses || [],
     images: vaultImages(),
+    canvases: vaultCanvases(),
     readOnly: readonly(),
     onOpenNote: target => openNote(target?.id || target),
     onPatchProperties: (target, patch) => saveNoteProperties(target.id, target.content, patch),
@@ -1152,6 +1214,10 @@ function syncRoute() {
   if (view !== 'home') {
     if (folderFilter !== null) route.set('project', folderFilter);
     if (view === 'graph') route.set('graph', '');
+    else if (view === 'canvas') {
+      if (selectedCanvasId) route.set('canvas', selectedCanvasId);
+      else route.set('canvases', '');
+    }
     else if (view === 'folder') route.set('folder', '');
     else if (view === 'ai-chat') route.set('ai', '');
     else if (view === 'views') { route.set('views', collectionPreferences.layout.toLowerCase()); if (collectionPreferences.tag) route.set('tag', collectionPreferences.tag); }
@@ -1165,10 +1231,11 @@ function readRoute() {
   const route = new URLSearchParams(location.hash.slice(1));
   folderFilter = route.has('project') ? route.get('project') : null;
   selected = route.get('note');
+  selectedCanvasId = route.get('canvas') || null;
   const note = currentNote();
   if (note && folderFilter !== null && !projectContains(note, folderFilter)) folderFilter = null;
   creationFolder = folderFilter;
-  view = route.has('ai') ? 'ai-chat' : route.has('views') ? 'views' : route.has('graph') ? 'graph' : route.has('folder') && folderFilter !== null ? 'folder' : route.has('note') || route.has('notes') || route.has('project') ? 'note' : 'home';
+  view = route.has('ai') ? 'ai-chat' : (route.has('canvases') || route.has('canvas')) ? 'canvas' : route.has('views') ? 'views' : route.has('graph') ? 'graph' : route.has('folder') && folderFilter !== null ? 'folder' : route.has('note') || route.has('notes') || route.has('project') ? 'note' : 'home';
   if (view === 'views') {
     collectionPreferences.layout = NOTE_LAYOUTS.find(layout => layout.toLowerCase() === route.get('views')) || collectionPreferences.layout;
     if (route.has('tag')) collectionPreferences.tag = route.get('tag').replace(/^#/, '').toLowerCase();
@@ -1178,6 +1245,255 @@ function readRoute() {
   $('.workspace-shell').classList.remove('sidebar-open', 'context-open');
   renderChrome();
 }
+function openCanvases() {
+  view = 'canvas';
+  selectedCanvasId = null;
+  canvasReturnNoteId = null;
+  $('.workspace-shell').classList.remove('sidebar-open', 'context-open');
+  renderChrome();
+  syncRoute();
+}
+function openCanvas(id) {
+  const found = vaultCanvases().find(c => c.id === id);
+  if (!found) { openCanvases(); return; }
+  view = 'canvas';
+  selectedCanvasId = id;
+  $('.workspace-shell').classList.remove('sidebar-open', 'context-open');
+  renderChrome();
+  syncRoute();
+}
+async function createDedicatedCanvas(folder = creationFolder ?? '', requestedTitle = 'Untitled Canvas') {
+  if (readonly()) return null;
+  const existing = vaultCanvases();
+  const title = requestedTitle.trim() || 'Untitled Canvas';
+  const alloc = allocateCanvasPath(folder, title, existing);
+  const id = crypto.randomUUID();
+  const scene = createBlankCanvasData(title);
+  const data = await renderCanvasSceneToPngDataUrl(scene, { id, title });
+  const saved = await workspace.saveCanvas({ id, title, folder: folder || '', path: alloc.path, scene, data, updatedAt: Date.now() });
+  notice(`Created canvas “${saved.title}” in ${saved.path}.`);
+  return saved;
+}
+function embedCanvasPickerDialog(targetBlock = null) {
+  const note = currentNote();
+  if (!note || readonly()) return;
+  const boards = vaultCanvases();
+  const modal = showDialog('Embed Canvas PNG', '.canvases/*.png', `
+    <p class="fb-body">Pick a board from <code>.canvases/</code> to embed as a live PNG in this page, or create a new board.</p>
+    <div class="dialog-form">
+      ${boards.length ? boards.map(c => `<button type="button" class="backlink-note" data-pick-canvas="${html(c.id)}">${icon('canvas')}<span>${html(c.title)}<small>${html(c.path)}</small></span><span>Embed ↗</span></button>`).join('') : '<p class="context-empty">No canvases created yet.</p>'}
+      <div class="form-actions">
+        <button type="button" class="fb-btn fb-btn--secondary" data-action="close-modal">Cancel</button>
+        <button type="button" class="fb-btn fb-btn--primary" id="create-and-embed-canvas">${icon('plus')}New canvas &amp; embed</button>
+      </div>
+    </div>
+  `);
+  const insertCanvas = canvas => {
+    const rel = canvas.folder === (note.folder || '') ? `.canvases/${canvas.path.split('/').at(-1)}` : `/${canvas.path}`;
+    if (mode === 'modern' && modernWrite) {
+      modernWrite.update({ canvases: vaultCanvases() });
+      modernWrite.insertImages([{ relative: rel, alt: canvas.title }], targetBlock);
+    } else {
+      const ref = canvasMarkdownReference(rel, canvas.title);
+      const nextContent = `${note.content.trimEnd()}\n\n${ref}\n`;
+      $('#editor').value = nextContent;
+      void updateDraft({ content: nextContent }, true);
+    }
+    modal.close();
+    notice(`Embedded ${canvas.title} (${rel}).`);
+  };
+  modal.querySelectorAll('[data-pick-canvas]').forEach(btn => btn.addEventListener('click', () => {
+    const c = vaultCanvases().find(item => item.id === btn.dataset.pickCanvas);
+    if (c) insertCanvas(c);
+  }));
+  $('#create-and-embed-canvas', modal)?.addEventListener('click', () => void run(async () => {
+    const created = await createDedicatedCanvas(note.folder || '', `${note.title} diagram`);
+    if (created) insertCanvas(created);
+  }));
+}
+function renderCanvasFeatureView() {
+  const host = $('#canvas-view');
+  if (!host) return;
+  const boards = vaultCanvases();
+  const active = selectedCanvasId ? boards.find(c => c.id === selectedCanvasId) : null;
+  if (!active) {
+    if (dedicatedCanvasEditor) { dedicatedCanvasEditor.destroy(); dedicatedCanvasEditor = null; dedicatedCanvasMountedId = null; }
+    const allNotes = visibleNotes();
+    host.innerHTML = `<div class="canvas-gallery-wrap">
+      <div class="canvas-gallery-header">
+        <div>
+          <h1>Canvases</h1>
+          <p class="fb-meta">Saved as self-contained PNG files inside a hidden <code>.canvases/</code> folder (separate from <code>.images/</code> and regular notes). Reference any board in Markdown as <code>![Title](.canvases/name.png)</code>.</p>
+        </div>
+        <button type="button" class="fb-btn fb-btn--primary" data-action="create-dedicated-canvas" ${readonly() ? 'disabled' : ''}>${icon('plus')}New Canvas</button>
+      </div>
+      ${boards.length ? `<div class="canvas-gallery-grid">${boards.map(c => {
+        const fname = c.path.split('/').at(-1);
+        const embedCount = allNotes.filter(n => n.content.includes(fname)).length;
+        const mdRef = canvasMarkdownReference(`/${c.path}`, c.title);
+        return `<article class="canvas-gallery-card">
+          <button type="button" class="canvas-gallery-thumb" data-open-canvas-id="${html(c.id)}" aria-label="Open ${html(c.title)}"><img src="${html(c.data)}" alt="${html(c.title)}" loading="lazy" /></button>
+          <div class="canvas-gallery-meta">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong style="font-size:.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${html(c.title)}</strong>
+              <span class="fb-pill">${embedCount} ${embedCount === 1 ? 'embed' : 'embeds'}</span>
+            </div>
+            <small class="fb-meta" style="font-family:ui-monospace,monospace;">${html(c.path)}</small>
+            <div class="canvas-gallery-actions">
+              <button type="button" class="fb-btn fb-btn--secondary" data-open-canvas-id="${html(c.id)}">Open Studio</button>
+              <button type="button" class="fb-btn fb-btn--text" data-copy-canvas-ref="${html(mdRef)}">Copy PNG link</button>
+              ${readonly() ? '' : `<button type="button" class="fb-btn fb-btn--text" data-delete-canvas-id="${html(c.id)}">Delete</button>`}
+            </div>
+          </div>
+        </article>`;
+      }).join('')}</div>` : `<div class="empty-view"><div class="empty-symbol">${icon('canvas')}</div><span class="fb-eyebrow">Visual thinking</span><h2>No canvases yet.</h2><p>Create a visual board saved as a PNG inside <code>.canvases/</code> and embed it anywhere in your Markdown notes.</p><button type="button" class="fb-btn fb-btn--primary" data-action="create-dedicated-canvas" ${readonly() ? 'disabled' : ''}>${icon('plus')}Create your first canvas</button></div>`}
+    </div>`;
+    host.querySelectorAll('[data-open-canvas-id]').forEach(btn => btn.addEventListener('click', () => openCanvas(btn.dataset.openCanvasId)));
+    host.querySelectorAll('[data-copy-canvas-ref]').forEach(btn => btn.addEventListener('click', () => {
+      navigator.clipboard?.writeText(btn.dataset.copyCanvasRef).catch(() => {});
+      notice(`Copied Markdown reference: ${btn.dataset.copyCanvasRef}`);
+    }));
+    host.querySelectorAll('[data-delete-canvas-id]').forEach(btn => btn.addEventListener('click', () => {
+      const target = boards.find(c => c.id === btn.dataset.deleteCanvasId);
+      if (!target) return;
+      confirmAction('Delete this canvas?', `Delete “${target.title}” (${target.path})? Any Markdown notes embedding it will show a missing canvas badge.`, 'Delete canvas', async () => {
+        await workspace.deleteCanvas(target.id);
+        renderChrome();
+        notice(`Deleted canvas “${target.title}”.`);
+      });
+    }));
+    return;
+  }
+
+  // Full-width Canvas Studio
+  const returnNote = canvasReturnNoteId ? notes().find(n => n.id === canvasReturnNoteId) : null;
+  if (dedicatedCanvasMountedId !== active.id) {
+    dedicatedCanvasEditor?.destroy();
+    host.innerHTML = `
+      <div class="canvas-studio-bar">
+        <div class="canvas-studio-bar-group">
+          <button type="button" class="fb-btn fb-btn--secondary" data-canvas-back-gallery>← All Canvases</button>
+          ${returnNote ? `<button type="button" class="fb-btn fb-btn--accent" data-canvas-back-note>← Back to ${html(returnNote.title)}</button>` : ''}
+          <input type="text" class="canvas-title-inline" data-studio-title value="${html(active.title)}" maxlength="200" ${readonly() ? 'readonly' : ''} aria-label="Canvas title" />
+          <span class="fb-pill">${html(active.path)}</span>
+        </div>
+        <div class="canvas-studio-bar-group">
+          <button type="button" class="fb-btn fb-btn--secondary" data-studio-copy-ref>Copy Markdown PNG</button>
+          <button type="button" class="fb-btn fb-btn--text" data-studio-download-png>Download PNG</button>
+        </div>
+      </div>
+      <div id="dedicated-canvas-host" class="canvas-editor-host"></div>
+    `;
+    host.querySelector('[data-canvas-back-gallery]').addEventListener('click', () => openCanvases());
+    host.querySelector('[data-canvas-back-note]')?.addEventListener('click', () => {
+      const id = canvasReturnNoteId;
+      canvasReturnNoteId = null;
+      if (id) openNote(id);
+    });
+    const titleInput = host.querySelector('[data-studio-title]');
+    titleInput.addEventListener('change', () => {
+      if (readonly()) return;
+      const nextTitle = titleInput.value.trim() || 'Untitled Canvas';
+      const current = vaultCanvases().find(c => c.id === active.id);
+      if (!current) return;
+      void run(async () => {
+        const pngData = await renderCanvasSceneToPngDataUrl(current.scene, { id: current.id, title: nextTitle });
+        await workspace.saveCanvas({ ...current, title: nextTitle, data: pngData, updatedAt: Date.now() });
+      });
+    });
+    host.querySelector('[data-studio-copy-ref]').addEventListener('click', () => {
+      const current = vaultCanvases().find(c => c.id === active.id) || active;
+      const mdRef = canvasMarkdownReference(`/${current.path}`, current.title);
+      navigator.clipboard?.writeText(mdRef).catch(() => {});
+      notice(`Copied Markdown reference: ${mdRef}`);
+    });
+    host.querySelector('[data-studio-download-png]').addEventListener('click', () => {
+      const current = vaultCanvases().find(c => c.id === active.id) || active;
+      const a = document.createElement('a');
+      a.href = current.data;
+      a.download = `${filename(current.title)}.png`;
+      a.click();
+    });
+    dedicatedCanvasEditor = mountCanvasEditor($('#dedicated-canvas-host', host), {
+      data: active.scene,
+      updatedAt: active.updatedAt,
+      notes: visibleNotes(),
+      currentNoteId: null,
+      readOnly: readonly(),
+      onOpenNote: targetId => openNote(targetId),
+      onChange: nextScene => {
+        const current = vaultCanvases().find(c => c.id === active.id);
+        if (!current || readonly()) return;
+        void renderCanvasSceneToPngDataUrl(nextScene, { id: current.id, title: current.title }).then(pngData => {
+          return workspace.saveCanvas({ ...current, scene: nextScene, data: pngData, updatedAt: Date.now() });
+        }).catch(err => report(err));
+      },
+    });
+    dedicatedCanvasMountedId = active.id;
+  } else {
+    dedicatedCanvasEditor?.update({ data: active.scene, updatedAt: active.updatedAt, notes: visibleNotes(), readOnly: readonly() });
+  }
+}
+function taskDialog(existing = null, defaults = {}) {
+  if (readonly() && !existing) return;
+  const task = existing || { id: '', title: '', status: defaults.status || 'Not started', start: '', end: '', folder: defaults.folder || '', tags: [], linkedNoteIds: [], notes: '' };
+  const statuses = [...new Set([...NOTE_STATUSES, ...(collectionPreferences.customStatuses || []), task.status])];
+  const folders = [...new Set(['', ...workspace.snapshot.folders, ...notes().map(n => n.folder)])].sort();
+  const allNotes = visibleNotes().slice().sort((a, b) => a.title.localeCompare(b.title));
+  const linkedSet = new Set(task.linkedNoteIds || []);
+  const modal = showDialog(existing ? 'Edit task' : 'New task', 'Standalone task · not a Markdown file', `
+    <form id="standalone-task-form" class="dialog-form">
+      <label class="fb-field">Title<input name="title" required maxlength="200" value="${html(task.title)}" placeholder="What needs to be done?" ${readonly() ? 'disabled' : ''} /></label>
+      <div class="properties-dates">
+        <label class="fb-field">Status<select name="status" ${readonly() ? 'disabled' : ''}>${statuses.map(s => `<option value="${html(s)}" ${s === task.status ? 'selected' : ''}>${html(statusLabel(s))}</option>`).join('')}</select></label>
+        <label class="fb-field">Folder<select name="folder" ${readonly() ? 'disabled' : ''}>${folders.map(f => `<option value="${html(f)}" ${f === (task.folder || '') ? 'selected' : ''}>${html(f || 'Vault root')}</option>`).join('')}</select></label>
+      </div>
+      <div class="properties-dates">
+        <label class="fb-field">Start date<input name="start" type="date" value="${html(task.start || '')}" ${readonly() ? 'disabled' : ''} /></label>
+        <label class="fb-field">End date<input name="end" type="date" value="${html(task.end || '')}" ${readonly() ? 'disabled' : ''} /></label>
+      </div>
+      <label class="fb-field">Tags (comma separated)<input name="tags" value="${html((task.tags || []).join(', '))}" placeholder="e.g. session, boss, map" ${readonly() ? 'disabled' : ''} /></label>
+      <label class="fb-field">Notes<textarea name="notes" rows="3" placeholder="Optional task details…" ${readonly() ? 'disabled' : ''}>${html(task.notes || '')}</textarea></label>
+      <fieldset class="fb-field" style="border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px;max-height:150px;overflow-y:auto;">
+        <legend class="fb-eyebrow">Reference Markdown pages (optional)</legend>
+        ${allNotes.length ? allNotes.map(n => `<label style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:.75rem;cursor:pointer;"><input type="checkbox" name="linkedNoteId" value="${html(n.id)}" ${linkedSet.has(n.id) ? 'checked' : ''} ${readonly() ? 'disabled' : ''} /><span>${html(n.folder ? `${n.folder} / ${n.title}` : n.title)}</span></label>`).join('') : '<span class="fb-meta">No Markdown pages in this vault yet.</span>'}
+      </fieldset>
+      <div class="form-actions">
+        ${existing && !readonly() ? '<button type="button" class="fb-btn fb-btn--text" id="delete-standalone-task">Delete task</button>' : ''}
+        <button type="button" class="fb-btn fb-btn--secondary" data-action="close-modal">Cancel</button>
+        ${readonly() ? '' : `<button type="submit" class="fb-btn fb-btn--primary">${existing ? 'Save task' : 'Create task'}</button>`}
+      </div>
+    </form>
+  `);
+  $('#standalone-task-form', modal).addEventListener('submit', event => {
+    event.preventDefault();
+    if (readonly()) return;
+    const fd = new FormData(event.target);
+    const linkedNoteIds = fd.getAll('linkedNoteId').map(String);
+    const tags = String(fd.get('tags') || '').split(',').map(s => s.trim()).filter(Boolean);
+    void run(async () => {
+      await workspace.saveTask(createTask({
+        ...(existing ? { id: existing.id } : {}),
+        title: String(fd.get('title') || ''),
+        status: String(fd.get('status') || 'Not started'),
+        folder: String(fd.get('folder') || ''),
+        start: String(fd.get('start') || ''),
+        end: String(fd.get('end') || ''),
+        tags,
+        linkedNoteIds,
+        notes: String(fd.get('notes') || ''),
+      }));
+      modal.close();
+      renderChrome();
+    }, existing ? 'Task updated.' : 'Task created.');
+  });
+  $('#delete-standalone-task', modal)?.addEventListener('click', () => void run(async () => {
+    await workspace.deleteTask(existing.id);
+    modal.close();
+    renderChrome();
+  }, 'Task deleted.'));
+}
+
 function openProject(folder) {
   folderFilter = folder;
   creationFolder = folder;
@@ -1501,32 +1817,95 @@ function showDialog(title, eyebrow, body, footer = '') {
   return modal;
 }
 function checklistDialog() {
-  const modal = showDialog('Checklist', 'Personal · this device', `
-    <form id="checklist-form" class="checklist-add"><input id="checklist-input" maxlength="${MAX_ITEM_LENGTH}" placeholder="Add an item…" aria-label="New checklist item" autocomplete="off" /><button type="submit" class="fb-btn fb-btn--primary">${icon('plus')}Add</button></form>
+  let filter = 'all';
+  const modal = showDialog('Checklist', 'Workspace pages & personal list', `
+    <div class="checklist-section-head">
+      <span class="fb-eyebrow">From your pages (live 2-way sync)</span>
+      <div style="display:flex;gap:4px;">
+        <button type="button" class="fb-chip" data-cl-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="fb-chip" data-cl-filter="open" aria-pressed="false">Open</button>
+      </div>
+    </div>
+    <div id="doc-checklist-groups"></div>
+    <div class="checklist-section-head">
+      <span class="fb-eyebrow">Quick personal items (this device)</span>
+    </div>
+    <form id="checklist-form" class="checklist-add"><input id="checklist-input" maxlength="${MAX_ITEM_LENGTH}" placeholder="Add a quick personal item…" aria-label="New checklist item" autocomplete="off" /><button type="submit" class="fb-btn fb-btn--primary">${icon('plus')}Add</button></form>
     <ul id="checklist-items" class="checklist-items"></ul>
-    <p class="fb-meta">Kept on this device only: not part of any workspace, backup or sync.</p>`);
+  `);
   let items = readChecklist();
+  const docGroups = $('#doc-checklist-groups', modal);
   const list = $('#checklist-items', modal);
-  const save = next => { writeChecklist(next); items = next; render(); };
+  const savePersonal = next => { writeChecklist(next); items = next; render(); };
   const render = () => {
-    list.innerHTML = items.map(item => `<li class="checklist-item${item.done ? ' is-done' : ''}"><label><input type="checkbox" data-checklist-toggle="${html(item.id)}" ${item.done ? 'checked' : ''} /><span>${html(item.text)}</span></label><button type="button" class="fb-icon-btn" data-checklist-remove="${html(item.id)}" aria-label="Remove ${html(item.text)}">×</button></li>`).join('')
-      || '<li class="context-empty">Nothing on your list yet.</li>';
+    const docItems = extractDocChecklistItems(visibleNotes());
+    const byNote = new Map();
+    for (const item of docItems) {
+      if (!byNote.has(item.noteId)) byNote.set(item.noteId, { noteTitle: item.noteTitle, folder: item.folder, items: [] });
+      byNote.get(item.noteId).items.push(item);
+    }
+    if (!byNote.size) {
+      docGroups.innerHTML = '<p class="context-empty">No <code>- [ ]</code> checkboxes in your Markdown pages yet.</p>';
+    } else {
+      docGroups.innerHTML = [...byNote.entries()].map(([noteId, group]) => {
+        const done = group.items.filter(i => i.done).length;
+        const visible = filter === 'open' ? group.items.filter(i => !i.done) : group.items;
+        return `<div class="checklist-doc-group">
+          <div class="checklist-doc-head">
+            <button type="button" class="checklist-doc-link" data-cl-open-note="${html(noteId)}">${html(group.noteTitle)} ↗</button>
+            <span class="fb-pill">${done}/${group.items.length}</span>
+          </div>
+          ${visible.length ? `<ul class="checklist-items">${visible.map(i => `<li class="checklist-item${i.done ? ' is-done' : ''}"><label><input type="checkbox" data-cl-doc-note="${html(noteId)}" data-cl-doc-index="${i.itemIndex}" ${i.done ? 'checked' : ''} ${readonly() ? 'disabled' : ''} /><span>${html(i.text)}</span></label></li>`).join('')}</ul>` : '<p class="context-empty">All items completed.</p>'}
+        </div>`;
+      }).join('');
+    }
+    const visiblePersonal = filter === 'open' ? items.filter(i => !i.done) : items;
+    list.innerHTML = visiblePersonal.map(item => `<li class="checklist-item${item.done ? ' is-done' : ''}"><label><input type="checkbox" data-checklist-toggle="${html(item.id)}" ${item.done ? 'checked' : ''} /><span>${html(item.text)}</span></label><button type="button" class="fb-icon-btn" data-checklist-remove="${html(item.id)}" aria-label="Remove ${html(item.text)}">×</button></li>`).join('')
+      || '<li class="context-empty">Nothing on your personal list yet.</li>';
   };
+  modal.querySelectorAll('[data-cl-filter]').forEach(btn => btn.addEventListener('click', () => {
+    filter = btn.dataset.clFilter;
+    modal.querySelectorAll('[data-cl-filter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.clFilter === filter)));
+    render();
+  }));
+  docGroups.addEventListener('change', event => {
+    const cb = event.target.closest('[data-cl-doc-note]');
+    if (!cb || readonly()) return;
+    const noteId = cb.dataset.clDocNote;
+    const itemIndex = Number(cb.dataset.clDocIndex);
+    const note = notes().find(n => n.id === noteId);
+    if (!note) return;
+    const nextContent = toggleDocChecklistItem(note.content, itemIndex);
+    if (nextContent !== note.content) {
+      void run(async () => {
+        const updated = { ...note, content: nextContent, updatedAt: Date.now() };
+        drafts.set(note.id, updated);
+        await persist(updated);
+        render();
+      });
+    }
+  });
+  docGroups.addEventListener('click', event => {
+    const openBtn = event.target.closest('[data-cl-open-note]');
+    if (!openBtn) return;
+    modal.close();
+    openNote(openBtn.dataset.clOpenNote);
+  });
   $('#checklist-form', modal).addEventListener('submit', event => {
     event.preventDefault();
     const input = $('#checklist-input', modal);
     const text = input.value.trim();
     if (!text) return;
-    save([...items, { id: crypto.randomUUID(), text, done: false }]);
+    savePersonal([...items, { id: crypto.randomUUID(), text, done: false }]);
     input.value = '';
   });
   list.addEventListener('change', event => {
     const id = event.target.dataset.checklistToggle;
-    if (id) save(items.map(item => item.id === id ? { ...item, done: event.target.checked } : item));
+    if (id) savePersonal(items.map(item => item.id === id ? { ...item, done: event.target.checked } : item));
   });
   list.addEventListener('click', event => {
     const id = event.target.closest('[data-checklist-remove]')?.dataset.checklistRemove;
-    if (id) save(items.filter(item => item.id !== id));
+    if (id) savePersonal(items.filter(item => item.id !== id));
   });
   render();
 }
@@ -2211,9 +2590,10 @@ async function importMarkdown(event) {
   if (readonly() || !files.length) return;
   await run(async () => {
     const imported = await importMarkdownFiles(files);
-    const count = await workspace.importNotes(imported.notes, imported.folders, workspace.id, imported.images || []);
+    const count = await workspace.importNotes(imported.notes, imported.folders, workspace.id, imported.images || [], imported.canvases || []);
     const imgCount = imported.images?.length || 0;
-    notice(`${count} Markdown note${count === 1 ? '' : 's'}${imgCount ? ` and ${imgCount} image${imgCount === 1 ? '' : 's'}` : ''} imported. Existing notes were not overwritten.`);
+    const canvasCount = imported.canvases?.length || 0;
+    notice(`${count} Markdown note${count === 1 ? '' : 's'}${imgCount ? `, ${imgCount} image${imgCount === 1 ? '' : 's'}` : ''}${canvasCount ? `, ${canvasCount} canvas${canvasCount === 1 ? '' : 'es'}` : ''} imported. Existing notes were not overwritten.`);
   });
 }
 // Files opened from Windows (Open with / default app) become notes, then the first one opens.
@@ -2324,6 +2704,12 @@ async function handleClick(event) {
   if (control.closest('#folder-menu, #workspace-menu')) control.closest('[popover]').hidePopover();
   if (action === 'home') { event.preventDefault(); view = 'home'; folderFilter = null; creationFolder = null; $('.workspace-shell').classList.remove('sidebar-open', 'context-open'); renderChrome(); syncRoute(); $('#main').focus(); }
   else if (action === 'notes') { folderFilter = null; creationFolder = null; query = ''; $('#search').value = ''; view = 'note'; renderChrome(); syncRoute(); }
+  else if (action === 'canvases') openCanvases();
+  else if (action === 'create-dedicated-canvas') await run(async () => { const c = await createDedicatedCanvas(creationFolder ?? ''); if (c) openCanvas(c.id); });
+  else if (action === 'edit-task') {
+    const found = activeTasks().find(t => t.id === control.dataset.taskId);
+    if (found) taskDialog(found);
+  }
   else if (action === 'views') openViews(undefined, control.dataset.viewLayout);
   else if (action === 'ai-chat') openAIChat();
   else if (action === 'workspace-menu') { event.preventDefault(); showWorkspaceMenu(control); }
@@ -2371,7 +2757,7 @@ async function handleClick(event) {
   else if (action === 'folder-directory-open' && nativeDesktop && view === 'folder') await run(() => nativeDesktop.openDirectory(workspace.folderPreferences[folderFilter].directory));
   else if (action === 'folder-menu') { event.preventDefault(); showFolderMenu(control.dataset.folder, control); }
   else if (action === 'folder-new-note') createNote(control.dataset.folder);
-  else if (action === 'folder-new-canvas') createCanvasNote(control.dataset.folder);
+  else if (action === 'folder-new-canvas') await run(async () => { const c = await createDedicatedCanvas(control.dataset.folder || ''); if (c) openCanvas(c.id); });
   else if (action === 'folder-new-folder' && !readonly()) folderDialog(null, false, control.dataset.folder);
   else if (action === 'folder-path' && nativeDesktop) folderPathDialog(control.dataset.folder);
   else if (action === 'folder-saving' && nativeDesktop) await run(async () => {

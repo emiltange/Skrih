@@ -1,5 +1,6 @@
 import { serializeListDatabaseBlock } from './list-database.js';
 import { isLocalImageReference, resolveImageReference } from './images.js';
+import { isLocalCanvasReference, resolveCanvasReference } from './canvases.js';
 
 export const SLASH_COMMANDS = [
   { id: 'text', label: 'Text', aliases: ['text'], description: 'Plain paragraph', category: 'Write', icon: 'T' },
@@ -10,6 +11,7 @@ export const SLASH_COMMANDS = [
   { id: 'bullet', label: 'Bulleted list', aliases: ['bullet', 'ul'], description: 'An unordered list item', category: 'Write', icon: '•' },
   { id: 'numbered', label: 'Numbered list', aliases: ['number', 'ol'], description: 'An ordered list item', category: 'Write', icon: '1.' },
   { id: 'image', label: 'Image / Photo', aliases: ['image', 'photo', 'picture', 'img'], description: 'Attach a photo into .images/', category: 'Build', icon: '🖼' },
+  { id: 'canvas', label: 'Canvas diagram', aliases: ['canvas', 'board', 'draw'], description: 'Embed a PNG board from .canvases/', category: 'Build', icon: '❖' },
   { id: 'table', label: 'Table', aliases: ['table'], description: 'An editable Markdown table', category: 'Build', icon: '⊞' },
   { id: 'sheet', label: 'Sheet', aliases: ['sheet', 'grid'], description: 'A spreadsheet grid with numeric column sums', category: 'Build', icon: '▦' },
   { id: 'graph', label: 'Graph / Diagram', aliases: ['graph', 'diagram', 'mermaid'], description: 'Flowchart, sequence, mindmap or pie chart', category: 'Build', icon: '◇' },
@@ -328,7 +330,8 @@ export function mountModernWrite(container, options = {}) {
   function newBlockAfter(block, next = { type: 'text', text: '' }) {
     const index = blocks.indexOf(block);
     if (index === blocks.length - 1) { next.after = block.after; delete block.after; }
-    next.before = '\n\n';
+    const sameList = ['todo', 'bullet', 'numbered'].includes(block.type) && next.type === block.type;
+    next.before = sameList ? '\n' : '\n\n';
     blocks.splice(index + 1, 0, next);
     render();
     emit();
@@ -371,7 +374,7 @@ export function mountModernWrite(container, options = {}) {
       }
     }
     if (block.type !== 'text' || (block.text && !/^\/[^\n]*$/.test(block.text))) block = newBlockAfter(block);
-    const replacement = { type, text: '', before: block.before, after: block.after, eol: block.eol };
+    const replacement = { type: type === 'canvas' ? 'image' : type, text: '', before: block.before, after: block.after, eol: block.eol };
     if (type === 'table') replacement.rows = [['Column 1', 'Column 2'], ['', '']];
     if (type === 'sheet') replacement.rows = [['Item', 'Value', 'Formula / Notes'], ['', '', ''], ['', '', ''], ['', '', '']];
     if (type === 'graph') replacement.text = GRAPH_TEMPLATES.Flowchart;
@@ -379,13 +382,14 @@ export function mountModernWrite(container, options = {}) {
     if (type === 'callout') replacement.text = '**Note:** ';
     if (type === 'code') replacement.language = 'js';
     if (type === 'todo') replacement.checked = false;
-    if (type === 'image') replacement.src = '';
+    if (type === 'image' || type === 'canvas') replacement.src = '';
     blocks.splice(blocks.indexOf(block), 1, replacement);
     render();
     emit();
     focusBlock(replacement, type === 'callout');
     if (type === 'divider') newBlockAfter(replacement);
     if (type === 'image') settings.onPickImage?.(replacement);
+    if (type === 'canvas') settings.onPickCanvas?.(replacement);
   }
 
   function blockKeydown(event, block, input) {
@@ -416,10 +420,34 @@ export function mountModernWrite(container, options = {}) {
       newBlockAfter(block, next);
       return;
     }
-    if (event.key === 'Backspace' && !input.value) {
-      event.preventDefault();
-      if (block.type !== 'text') { block.type = 'text'; delete block.marker; renderBlock(block); emit(); focusBlock(block); }
-      else removeBlock(block);
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      const k = event.key.toLowerCase();
+      const wrapMap = { b: ['**', '**'], i: ['*', '*'], u: ['<u>', '</u>'], '`': ['`', '`'] };
+      if (wrapMap[k]) {
+        event.preventDefault();
+        const [pre, post] = wrapMap[k];
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        const sel = input.value.slice(start, end);
+        input.value = `${input.value.slice(0, start)}${pre}${sel}${post}${input.value.slice(end)}`;
+        block.text = input.value;
+        input.setSelectionRange(start + pre.length, end + pre.length);
+        autosize(input);
+        emit();
+        return;
+      }
+    }
+    if (event.key === 'Backspace' && input.selectionStart === 0 && input.selectionEnd === 0) {
+      if (block.type !== 'text') {
+        event.preventDefault();
+        block.type = 'text'; delete block.marker; renderBlock(block); emit(); focusBlock(block);
+        return;
+      }
+      if (!input.value) {
+        event.preventDefault();
+        removeBlock(block);
+        return;
+      }
     }
     if (['ArrowUp', 'ArrowDown'].includes(event.key) && input.selectionStart === input.selectionEnd) {
       const before = input.value.slice(0, input.selectionStart);
@@ -681,11 +709,12 @@ export function mountModernWrite(container, options = {}) {
 
   function imageEditor(block, content) {
     const figure = element('figure', 'modern-write-image');
-    const resolved = block.src ? resolveImageReference(block.src, settings.images, settings.fromNote) : null;
+    const resolvedCanvas = block.src ? resolveCanvasReference(block.src, settings.canvases, settings.fromNote) : null;
+    const resolved = resolvedCanvas || (block.src ? resolveImageReference(block.src, settings.images, settings.fromNote) : null);
     if (resolved) {
       const img = element('img', 'note-image');
       img.src = resolved.data;
-      img.alt = block.text || '';
+      img.alt = block.text || resolvedCanvas?.title || '';
       img.loading = 'lazy';
       img.decoding = 'async';
       figure.append(img);
@@ -694,6 +723,10 @@ export function mountModernWrite(container, options = {}) {
       if (settings.readOnly) placeholder.append(element('span', '', 'No photo attached.'));
       else placeholder.append(button('Choose a photo to attach into .images/…', () => settings.onPickImage?.(block), 'modern-write-action'));
       figure.append(placeholder);
+    } else if (isLocalCanvasReference(block.src, settings.fromNote)) {
+      const missing = element('span', 'blocked-image missing-image', `Canvas: ${block.text || block.src} · missing canvas`);
+      missing.title = 'Canvas not found in .canvases';
+      figure.append(missing);
     } else if (isLocalImageReference(block.src, settings.fromNote)) {
       const missing = element('span', 'blocked-image missing-image', `Image: ${block.text || block.src} · missing attachment`);
       missing.title = 'Attached image not found in .images';
@@ -708,10 +741,14 @@ export function mountModernWrite(container, options = {}) {
       const caption = element('input', 'modern-write-image-caption');
       caption.type = 'text';
       caption.value = block.text || '';
-      caption.placeholder = 'Photo caption / alt text…';
-      caption.setAttribute('aria-label', 'Photo caption');
+      caption.placeholder = resolvedCanvas ? 'Canvas caption…' : 'Photo caption / alt text…';
+      caption.setAttribute('aria-label', 'Image caption');
       caption.addEventListener('input', () => { block.text = caption.value; emit(); });
-      controls.append(caption, button(block.src ? 'Replace photo' : 'Attach photo', () => settings.onPickImage?.(block)), button('Remove block', () => removeBlock(block), 'modern-write-action modern-write-remove'));
+      if (resolvedCanvas) {
+        controls.append(caption, button('Edit in Canvases ↗', () => settings.onOpenCanvas?.(resolvedCanvas.id)), button('Remove block', () => removeBlock(block), 'modern-write-action modern-write-remove'));
+      } else {
+        controls.append(caption, button(block.src ? 'Replace photo' : 'Attach photo', () => settings.onPickImage?.(block)), button('Remove block', () => removeBlock(block), 'modern-write-action modern-write-remove'));
+      }
       figure.append(controls);
     } else if (block.text) {
       figure.append(element('figcaption', 'modern-write-image-caption-readonly', block.text));
@@ -868,7 +905,8 @@ export function mountModernWrite(container, options = {}) {
       // The app passes a new array on every render, so compare the notes themselves.
       const sameNotes = next.notes === undefined || next.notes === settings.notes || (next.notes.length === settings.notes?.length && next.notes.every((note, index) => note === settings.notes[index]));
       const sameImages = next.images === undefined || next.images === settings.images || (next.images.length === settings.images?.length && next.images.every((image, index) => image === settings.images[index]));
-      const contextChanged = !sameNotes || !sameImages || (next.fromNote !== undefined && next.fromNote !== settings.fromNote);
+      const sameCanvases = next.canvases === undefined || next.canvases === settings.canvases || (next.canvases.length === settings.canvases?.length && next.canvases.every((c, index) => c === settings.canvases[index]));
+      const contextChanged = !sameNotes || !sameImages || !sameCanvases || (next.fromNote !== undefined && next.fromNote !== settings.fromNote);
       settings = { ...settings, ...next };
       if (body !== currentBody || noteChanged || readOnlyChanged) {
         currentBody = body;
@@ -876,7 +914,7 @@ export function mountModernWrite(container, options = {}) {
         render();
       } else if (contextChanged) {
         for (const [block, view] of views) {
-          if (!sameImages && block.type === 'image') renderBlock(block);
+          if ((!sameImages || !sameCanvases) && block.type === 'image') renderBlock(block);
           const picker = view.content.querySelector('.modern-write-page-picker');
           if (picker) {
             if (document.activeElement === picker) picker.dataset.refreshPending = 'true';

@@ -70,7 +70,46 @@ export function mountCanvasEditor(container, initialOptions) {
   };
 
   let dwell = { timer: null, ready: false, groupId: null, cardIds: [] };
+  const undoStack = [];
+  const redoStack = [];
+  let isInteracting = false;
   const cleanups = [];
+
+  function snapshotScene() {
+    return JSON.stringify({ nodes: state.nodes, edges: state.edges });
+  }
+  function pushHistory() {
+    if (opts.readOnly) return;
+    const snap = snapshotScene();
+    if (undoStack[undoStack.length - 1] === snap) return;
+    undoStack.push(snap);
+    if (undoStack.length > 60) undoStack.shift();
+    redoStack.length = 0;
+  }
+  function undo() {
+    if (opts.readOnly || !undoStack.length) return;
+    redoStack.push(snapshotScene());
+    const prev = JSON.parse(undoStack.pop());
+    state.nodes = prev.nodes;
+    state.edges = prev.edges;
+    state.selectedNode = null;
+    state.selectedEdge = null;
+    render();
+    emitChange();
+    showToast('Undid last canvas edit');
+  }
+  function redo() {
+    if (opts.readOnly || !redoStack.length) return;
+    undoStack.push(snapshotScene());
+    const next = JSON.parse(redoStack.pop());
+    state.nodes = next.nodes;
+    state.edges = next.edges;
+    state.selectedNode = null;
+    state.selectedEdge = null;
+    render();
+    emitChange();
+    showToast('Redid canvas edit');
+  }
   const listen = (target, type, handler, options) => {
     target.addEventListener(type, handler, options);
     cleanups.push(() => target.removeEventListener(type, handler, options));
@@ -190,6 +229,9 @@ export function mountCanvasEditor(container, initialOptions) {
           </div>
 
           <div class="canvas-dock">
+            <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-undo title="Undo (Ctrl+Z)">↶</button>
+            <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-redo title="Redo (Ctrl+Y)">↷</button>
+            <span class="canvas-dock-sep"></span>
             <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-zoom-out title="Zoom out">−</button>
             <span class="canvas-dock-zoom" data-canvas-zoom-readout>100%</span>
             <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-zoom-in title="Zoom in">+</button>
@@ -395,6 +437,7 @@ export function mountCanvasEditor(container, initialOptions) {
 
   function addFreeArrow(worldX, worldY) {
     if (opts.readOnly) return null;
+    pushHistory();
     const x = worldX ?? snapVal((260 - state.panX) / state.zoom);
     const y = worldY ?? snapVal((180 - state.panY) / state.zoom);
     const edge = {
@@ -422,6 +465,7 @@ export function mountCanvasEditor(container, initialOptions) {
   function addNode(type, custom = {}) {
     if (opts.readOnly) return null;
     if (type === 'free-arrow') return addFreeArrow(custom.x, custom.y);
+    pushHistory();
     const defaults = {
       system:             { w: 224, h: 100, title: 'New Application', badge: 'Active', color: 'orange', body: 'Describe owner, API or capability…' },
       group:              { w: 320, h: 240, title: 'New Domain Zone', badge: 'Domain', color: 'blue',   body: '' },
@@ -483,6 +527,7 @@ export function mountCanvasEditor(container, initialOptions) {
   function deleteSelected() {
     if (opts.readOnly) return;
     if (state.selectedNode) {
+      pushHistory();
       const id = state.selectedNode;
       state.nodes = state.nodes.filter(n => n.id !== id);
       for (const n of state.nodes) if (n.parentGroupId === id) n.parentGroupId = '';
@@ -491,6 +536,7 @@ export function mountCanvasEditor(container, initialOptions) {
       render();
       emitChange();
     } else if (state.selectedEdge) {
+      pushHistory();
       state.edges = state.edges.filter(e => e.id !== state.selectedEdge);
       state.selectedEdge = null;
       render();
@@ -605,7 +651,7 @@ export function mountCanvasEditor(container, initialOptions) {
       { label: 'Duplicate', action: () => {
         addNode(node.type, {
           x: node.x + 28, y: node.y + 28, w: node.w, h: node.h,
-          title: `${node.title} (copy)`, badge: node.badge, color: node.color, body: node.body,
+          title: node.title, badge: node.badge, color: node.color, body: node.body,
           linkedPageId: node.linkedPageId || '', parentGroupId: '',
         });
       } },
@@ -1038,7 +1084,11 @@ export function mountCanvasEditor(container, initialOptions) {
         const onMove = ev => {
           const dx = (ev.clientX - startClient.x) / state.zoom;
           const dy = (ev.clientY - startClient.y) / state.zoom;
-          if (Math.hypot(dx, dy) > 3) moved = true;
+          if (!moved && Math.hypot(dx, dy) > 3) {
+            moved = true;
+            isInteracting = true;
+            pushHistory();
+          }
           node.x = snapVal(startPos.x + dx);
           node.y = snapVal(startPos.y + dy);
           const deltaX = node.x - startPos.x, deltaY = node.y - startPos.y;
@@ -1048,6 +1098,7 @@ export function mountCanvasEditor(container, initialOptions) {
         };
 
         const onUp = () => {
+          isInteracting = false;
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
           let changed = moved;
@@ -1069,10 +1120,33 @@ export function mountCanvasEditor(container, initialOptions) {
 
       el.addEventListener('dblclick', e => {
         e.stopPropagation();
-        if (state.rightCollapsed) { state.rightCollapsed = false; applySidebarSizes(); }
-        state.selectedNode = node.id; state.selectedEdge = null; render();
-        q('[data-insp-title]')?.focus();
-        q('[data-insp-title]')?.select();
+        if (opts.readOnly) return;
+        const titleEl = el.querySelector('.canvas-node-title');
+        if (!titleEl) return;
+        pushHistory();
+        const prev = node.title;
+        titleEl.contentEditable = 'true';
+        titleEl.focus();
+        const range = document.createRange();
+        range.selectNodeContents(titleEl);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+        const finish = save => {
+          titleEl.contentEditable = 'false';
+          if (save) {
+            node.title = titleEl.textContent.trim() || prev;
+            emitChange();
+          }
+          render();
+        };
+        titleEl.addEventListener('pointerdown', ev => ev.stopPropagation());
+        titleEl.addEventListener('keydown', ev => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); finish(true); }
+          if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+        });
+        titleEl.addEventListener('blur', () => finish(true), { once: true });
       });
 
       el.querySelector('.canvas-resize')?.addEventListener('pointerdown', e => {
@@ -1409,16 +1483,21 @@ export function mountCanvasEditor(container, initialOptions) {
   });
 
   viewportEl.addEventListener('wheel', e => {
-    if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaY) < 4) return;
     e.preventDefault();
-    const factor = e.deltaY > 0 ? 0.92 : 1.08;
-    const rect = viewportEl.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const nextZoom = Math.max(0.4, Math.min(2, state.zoom * factor));
-    state.panX = mx - (mx - state.panX) * (nextZoom / state.zoom);
-    state.panY = my - (my - state.panY) * (nextZoom / state.zoom);
-    state.zoom = nextZoom;
+    if (e.ctrlKey || e.metaKey) {
+      const factor = Math.exp(-e.deltaY * 0.006);
+      const rect = viewportEl.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const nextZoom = Math.max(0.25, Math.min(2.5, state.zoom * factor));
+      state.panX = mx - (mx - state.panX) * (nextZoom / state.zoom);
+      state.panY = my - (my - state.panY) * (nextZoom / state.zoom);
+      state.zoom = nextZoom;
+    } else {
+      // Two-finger trackpad scroll pans smoothly in both axes
+      state.panX -= e.deltaX;
+      state.panY -= e.deltaY;
+    }
     applyTransform();
     emitChange();
   }, { passive: false });
@@ -1456,8 +1535,21 @@ export function mountCanvasEditor(container, initialOptions) {
   q('[data-canvas-more-shapes]').addEventListener('click', e => { e.stopPropagation(); toggleShapesPopover(e.currentTarget); });
   q('[data-canvas-dock-shapes]').addEventListener('click', e => { e.stopPropagation(); toggleShapesPopover(e.currentTarget); });
   q('[data-canvas-vault-search]').addEventListener('input', e => { state.vaultQuery = e.target.value; renderVaultList(); });
-  q('[data-canvas-zoom-in]').addEventListener('click', () => { state.zoom = Math.min(2, state.zoom + 0.1); applyTransform(); emitChange(); });
-  q('[data-canvas-zoom-out]').addEventListener('click', () => { state.zoom = Math.max(0.4, state.zoom - 0.1); applyTransform(); emitChange(); });
+  function zoomAroundCenter(delta) {
+    const rect = viewportEl.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    const nextZoom = Math.max(0.25, Math.min(2.5, state.zoom + delta));
+    state.panX = cx - (cx - state.panX) * (nextZoom / state.zoom);
+    state.panY = cy - (cy - state.panY) * (nextZoom / state.zoom);
+    state.zoom = nextZoom;
+    applyTransform();
+    emitChange();
+  }
+  q('[data-canvas-undo]').addEventListener('click', undo);
+  q('[data-canvas-redo]').addEventListener('click', redo);
+  q('[data-canvas-zoom-in]').addEventListener('click', () => zoomAroundCenter(0.12));
+  q('[data-canvas-zoom-out]').addEventListener('click', () => zoomAroundCenter(-0.12));
   q('[data-canvas-zoom-fit]').addEventListener('click', fitToView);
   q('[data-canvas-delete]').addEventListener('click', deleteSelected);
 
@@ -1469,7 +1561,36 @@ export function mountCanvasEditor(container, initialOptions) {
   listen(window, 'keydown', e => {
     if (e.key === 'Shift') { state.shiftDown = true; viewportEl.classList.add('is-shift-free'); }
     if (e.key === 'Escape') { closeContextMenu(); closeShapesPopover(); }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) {
+    const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+    if (typing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (state.selectedNode && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && !opts.readOnly) {
+      e.preventDefault();
+      const node = state.nodes.find(n => n.id === state.selectedNode);
+      if (!node) return;
+      const step = e.shiftKey ? 2 : 20;
+      pushHistory();
+      const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
+      const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
+      node.x += dx;
+      node.y += dy;
+      if (node.type === 'group') {
+        for (const child of state.nodes) if (child.parentGroupId === node.id) { child.x += dx; child.y += dy; }
+      }
+      syncLivePositions();
+      emitChange();
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
       if (state.selectedNode || state.selectedEdge) { e.preventDefault(); deleteSelected(); }
     }
   });
@@ -1486,6 +1607,11 @@ export function mountCanvasEditor(container, initialOptions) {
     update(next) {
       const prevReadOnly = opts.readOnly;
       opts = { ...opts, ...next };
+      if (!isInteracting && next.data && next.updatedAt && next.updatedAt !== opts._lastAppliedAt) {
+        opts._lastAppliedAt = next.updatedAt;
+        state.nodes = structuredClone(next.data.nodes || []);
+        state.edges = structuredClone(next.data.edges || []);
+      }
       renderVaultList();
       if (prevReadOnly !== opts.readOnly) {
         renderShapesGrid();

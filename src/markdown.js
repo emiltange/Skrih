@@ -2,6 +2,7 @@ import { Marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { escapeHtml, headingSlug, noteLinkIndex, resolveNoteLink, safeResource } from './markdown-model.js';
 import { isLocalImageReference, resolveImageReference, safeImageData } from './images.js';
+import { isLocalCanvasReference, resolveCanvasReference, safeCanvasPngData } from './canvases.js';
 import { propertiesBody } from './collections.js';
 import { hydrateListDatabases } from './list-database.js';
 
@@ -9,11 +10,18 @@ let diagramSequence = 0;
 let mermaidModule;
 let diagramQueue = Promise.resolve();
 
-export function imageMarkup(href, text = '', title = '', images = [], fromNote = {}) {
+export function imageMarkup(href, text = '', title = '', images = [], fromNote = {}, canvases = []) {
+  const resolvedCanvas = resolveCanvasReference(href, canvases, fromNote);
+  if (resolvedCanvas) {
+    return `<figure class="note-canvas-embed" data-open-canvas="${escapeHtml(resolvedCanvas.id)}"><img class="note-image note-canvas-image" data-vault-image="${escapeHtml(resolvedCanvas.path)}" alt="${escapeHtml(text || resolvedCanvas.title)}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" decoding="async" /><button type="button" class="note-canvas-edit-pill" data-open-canvas="${escapeHtml(resolvedCanvas.id)}">Edit in Canvases ↗</button></figure>`;
+  }
   const resolved = resolveImageReference(href, images, fromNote);
   if (resolved) {
     // Never emit src in untrusted HTML; hydrateVaultImages sets src on the sanitized DOM node.
     return `<img class="note-image" data-vault-image="${escapeHtml(resolved.path)}" alt="${escapeHtml(text || '')}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" decoding="async" />`;
+  }
+  if (isLocalCanvasReference(href, fromNote)) {
+    return `<span class="blocked-image missing-image" title="Canvas not found in .canvases">Canvas: ${escapeHtml(text || href)} · missing canvas</span>`;
   }
   if (isLocalImageReference(href, fromNote)) {
     return `<span class="blocked-image missing-image" title="Attached image not found in .images">Image: ${escapeHtml(text || href)} · missing attachment</span>`;
@@ -21,10 +29,15 @@ export function imageMarkup(href, text = '', title = '', images = [], fromNote =
   return `<span class="blocked-image" title="Images are blocked to prevent tracking">Image: ${escapeHtml(text || 'untitled')} · blocked for privacy</span>`;
 }
 
-export function hydrateVaultImages(container, images = []) {
+export function hydrateVaultImages(container, images = [], canvases = []) {
   const byPath = new Map();
   for (const item of images || []) {
     if (!item?.deleted && typeof item.path === 'string' && safeImageData(item.data)) {
+      byPath.set(item.path.normalize('NFC').toLowerCase(), item.data);
+    }
+  }
+  for (const item of canvases || []) {
+    if (!item?.deleted && typeof item.path === 'string' && safeCanvasPngData(item.data)) {
       byPath.set(item.path.normalize('NFC').toLowerCase(), item.data);
     }
   }
@@ -35,12 +48,13 @@ export function hydrateVaultImages(container, images = []) {
   }
 }
 
-export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = false, inline = false, images = []) {
+export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = false, inline = false, images = [], canvases = []) {
   const headingCounts = new Map();
   // One lookup table per render, built only if the content has links.
   let index;
   const linkIndex = () => index ||= noteLinkIndex(notes);
   let listBlockIndex = 0;
+  let taskCheckboxIndex = 0;
   const markdown = new Marked({
     gfm: true,
     breaks: false,
@@ -61,7 +75,10 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
         if (/\.md(?:#.*)?$/i.test(href)) return `<span class="missing-link" title="This note is not in the vault">${label}</span>`;
         return `<a href="${escapeHtml(safe)}"${/^https?:/i.test(safe) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`;
       },
-      image({ href, text, title }) { return imageMarkup(href, text, title, images, fromNote); },
+      image({ href, text, title }) { return imageMarkup(href, text, title, images, fromNote, canvases); },
+      checkbox({ checked }) {
+        return `<input type="checkbox" class="doc-task-checkbox" data-task-index="${taskCheckboxIndex++}"${checked ? ' checked' : ''} />`;
+      },
       code({ text, lang }) {
         const lower = lang?.trim().toLowerCase();
         if (['nitrobison-list', 'list-database'].includes(lower)) return `<div class="list-db-block" data-list-db-index="${listBlockIndex++}"><pre class="list-db-source">${escapeHtml(text)}</pre></div>`;
@@ -105,8 +122,9 @@ export function markdownHtml(content, notes = [], fromNote = {}, bodyOnly = fals
 
 export function renderMarkdown(container, content, notes = [], fromNote = {}, bodyOnly = false, options = {}) {
   const images = options.images || [];
-  container.innerHTML = markdownHtml(content, notes, fromNote, bodyOnly, false, images);
-  hydrateVaultImages(container, images);
+  const canvases = options.canvases || [];
+  container.innerHTML = markdownHtml(content, notes, fromNote, bodyOnly, false, images, canvases);
+  hydrateVaultImages(container, images, canvases);
   hydrateListDatabases(container, { notes, fromNote, ...options });
   for (const block of container.querySelectorAll('.mermaid-block')) {
     const source = block.textContent;
@@ -114,8 +132,8 @@ export function renderMarkdown(container, content, notes = [], fromNote = {}, bo
     diagramQueue = diagramQueue.catch(() => {}).then(async () => {
       if (!block.isConnected) return;
       try {
-        // Untrusted diagram text cannot configure Mermaid or request external resources.
-        if (/(?:%%\{|^\s*---|https?:|data:|file:|<|@import|url\s*\(|\b(?:image|img)\s*:)/im.test(source)) throw new Error('External resources, HTML and diagram configuration are disabled.');
+        // Untrusted diagram text cannot configure Mermaid or request external resources; allow Mermaid arrows (<-->, <|--).
+        if (/(?:%%\{|^\s*---|https?:|data:|file:|<\/?[a-z!]|@import|url\s*\(|\b(?:image|img)\s*:)/im.test(source)) throw new Error('External resources, HTML and diagram configuration are disabled.');
         mermaidModule ||= import('mermaid');
         const { default: mermaid } = await mermaidModule;
         const dark = document.documentElement.dataset.theme === 'dark';
