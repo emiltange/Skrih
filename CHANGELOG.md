@@ -1,5 +1,14 @@
 # Changelog
 
+## Skrih 1.9.0
+
+- **Dedicated Canvases in `.canvases/*.png`:** Canvases now live in their own left-rail section with a visual Canvas Gallery and full-width Canvas Studio (reclaiming sidebar width). Each board saves atomically as a `.png` inside a hidden `.canvases/` folder (separate from `.images/` and regular notes) with its editable vector scene embedded in a PNG `iTXt` chunk—embed any board in Markdown as `![Title](.canvases/name.png)` or via `/canvas`, and click **Edit in Canvases ↗** to update it live.
+- **Canvas Studio upgrades:** added Undo/Redo (`Ctrl+Z`/`Ctrl+Y`), inline double-click card editing, center `t = 0.5` top/bottom snap ports (16 ports per tile), outward port stubs on orthogonal elbows, arrow-key nudging, trackpad pan vs `Ctrl/Cmd+Wheel` zoom, viewport-centered dock zoom, and fixed selected Domain `z-index`.
+- **Cleaner right-sidebar view switcher:** replaced the 2×2 box with a compact 4-icon segmented track (`View` + active mode label) inside Note details.
+- **Writing inside pages:** interactive `- [ ]` / `- [x]` checkboxes in Read & Split modes, tight `\n` list continuation on `Enter`, `Backspace`-at-0 unwrap, `Ctrl+B`/`I`/`U`/`` ` `` formatting shortcuts, `Enter` from title into body, and fixed Mermaid `<-->` / `<|--` arrow rendering.
+- **Standalone Tasks:** Task table, Kanban board, Timeline, and Gallery now manage standalone task items (no longer treating every Markdown page as a task) with optional linked Markdown page references.
+- **Unified Checklist:** the sidebar **Checklist** now reflects `- [ ]` / `- [x]` items from all workspace pages with live two-way sync alongside quick personal items.
+
 ## Skrih 1.8.0
 
 - **Skrih Canvas (visual brainstorming & architecture boards):** create interactive boards saved as portable `.md` files with a fenced ```` ```skrih-canvas ```` block and standard `[[Linked Page]]` wikilinks (working automatically with search, backlinks, the Knowledge Graph, cloud sync, and linked folders). Includes draggable cards, 20 Draw.io shapes, searchable Vault Pages (drop onto any card to link), 14 snap points per tile (+ `Shift` free mode), customizable Straight/Elbow/Curved arrows with fixed length-scaled bend handles, ~1.2s hold-to-attach Domain zones, resizable & minimizable Palette/Inspector panes, and right-click context menus.
