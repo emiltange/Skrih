@@ -1,5 +1,7 @@
 import { EMPTY_VAULT, mergeSnapshots, validatePath, validateSnapshot } from './core.js';
 import { allocateImagePath, imageFilename, imageFolder, resolveImageReference } from './images.js';
+import { CANVASES_FOLDER, canvasFilename, canvasFolder } from './canvases.js';
+import { createTask } from './tasks.js';
 import { updateFolderPreferences, renameFolderPreferences } from './folder-preferences.js';
 import { createStarterSnapshot } from './starter.js';
 import { withProperties } from './collections.js';
@@ -257,6 +259,53 @@ export async function openWorkspace(requestedId) {
         if (note) { note.deleted = true; note.updatedAt = timestamp(); }
       });
     },
+    saveCanvas(canvas) {
+      return mutate(snapshot => {
+        const list = snapshot.canvases ? [...snapshot.canvases] : [];
+        const entry = { ...canvas, updatedAt: canvas.updatedAt || timestamp() };
+        const idx = list.findIndex(item => item.id === entry.id);
+        if (idx < 0) list.push(entry); else list[idx] = entry;
+        snapshot.canvases = list;
+        return entry;
+      });
+    },
+    deleteCanvas(id) {
+      return mutate(snapshot => {
+        const list = snapshot.canvases ? [...snapshot.canvases] : [];
+        const item = list.find(c => c.id === id);
+        if (item) {
+          item.deleted = true;
+          item.data = '';
+          item.scene = { version: 1, viewport: { panX: 24, panY: 24, zoom: 1 }, nodes: [], edges: [] };
+          item.updatedAt = timestamp();
+        }
+        snapshot.canvases = list;
+      });
+    },
+    saveTask(taskInput) {
+      return mutate(snapshot => {
+        const list = snapshot.tasks ? [...snapshot.tasks] : [];
+        const entry = createTask({ ...taskInput, updatedAt: timestamp() });
+        const idx = list.findIndex(item => item.id === entry.id);
+        if (idx < 0) list.push(entry); else list[idx] = entry;
+        snapshot.tasks = list;
+        return entry;
+      });
+    },
+    deleteTask(id) {
+      return mutate(snapshot => {
+        const list = snapshot.tasks ? [...snapshot.tasks] : [];
+        const item = list.find(t => t.id === id);
+        if (item) {
+          item.deleted = true;
+          item.notes = '';
+          item.linkedNoteIds = [];
+          item.tags = [];
+          item.updatedAt = timestamp();
+        }
+        snapshot.tasks = list;
+      });
+    },
     addFolder(path) {
       return mutate(snapshot => { validatePath(path, false); if (!snapshot.folders.includes(path)) snapshot.folders.push(path); });
     },
@@ -279,6 +328,27 @@ export async function openWorkspace(requestedId) {
             }
           }
         }
+        if (Array.isArray(snapshot.canvases)) {
+          const now = timestamp();
+          for (const canvas of snapshot.canvases) {
+            const folder = canvasFolder(canvas.path);
+            const moved = move(folder);
+            if (moved !== folder) {
+              canvas.folder = moved;
+              canvas.path = `${moved ? `${moved}/` : ''}${CANVASES_FOLDER}/${canvasFilename(canvas.path)}`;
+              canvas.updatedAt = now;
+            }
+          }
+        }
+        if (Array.isArray(snapshot.tasks)) {
+          const now = timestamp();
+          for (const task of snapshot.tasks) {
+            if (!task.deleted && move(task.folder || '') !== (task.folder || '')) {
+              task.folder = move(task.folder || '');
+              task.updatedAt = now;
+            }
+          }
+        }
       }, current => renameFolderPreferences(current, oldPath, newPath));
     },
     deleteFolder(path) {
@@ -294,6 +364,11 @@ export async function openWorkspace(requestedId) {
             if (!image.deleted && contains(imageFolder(image.path))) { image.deleted = true; image.data = ''; image.updatedAt = updatedAt; }
           }
         }
+        if (Array.isArray(snapshot.canvases)) {
+          for (const canvas of snapshot.canvases) {
+            if (!canvas.deleted && contains(canvasFolder(canvas.path))) { canvas.deleted = true; canvas.data = ''; canvas.updatedAt = updatedAt; }
+          }
+        }
         snapshot.folders = snapshot.folders.filter(folder => !contains(folder));
       }, current => {
         const next = { ...current };
@@ -301,7 +376,7 @@ export async function openWorkspace(requestedId) {
         return next;
       }, true);
     },
-    importNotes(notes, folders = [], expectedId = key, images = []) {
+    importNotes(notes, folders = [], expectedId = key, images = [], canvases = []) {
       return mutate(snapshot => {
         // Files scanned for one workspace must not land in another opened meanwhile.
         if (key !== expectedId) return 0;
@@ -326,6 +401,18 @@ export async function openWorkspace(requestedId) {
           }
           snapshot.images = list;
         }
+        if (canvases.length) {
+          const list = snapshot.canvases ? [...snapshot.canvases] : [];
+          const existingKeys = new Set(list.filter(item => !item.deleted).map(item => item.path.normalize('NFC').toLowerCase()));
+          for (const canvas of canvases) {
+            if (canvas.deleted) continue;
+            const norm = canvas.path.normalize('NFC').toLowerCase();
+            if (existingKeys.has(norm)) continue;
+            list.push({ ...canvas, id: canvas.id || crypto.randomUUID(), updatedAt: timestamp() });
+            existingKeys.add(norm);
+          }
+          snapshot.canvases = list;
+        }
         return notes.length;
       });
     },
@@ -339,6 +426,12 @@ export async function openWorkspace(requestedId) {
         const imagePaths = new Set((valid.images || []).map(item => item.path));
         const tombstonedImages = (record.snapshot.images || []).filter(item => !imagePaths.has(item.path)).map(item => ({ path: item.path, data: '', deleted: true, updatedAt: timestamp() }));
         if (tombstonedImages.length) valid.images = [...(valid.images || []), ...tombstonedImages];
+        const canvasIds = new Set((valid.canvases || []).map(item => item.id));
+        const tombstonedCanvases = (record.snapshot.canvases || []).filter(item => !canvasIds.has(item.id)).map(item => ({ ...item, data: '', deleted: true, updatedAt: timestamp() }));
+        if (tombstonedCanvases.length) valid.canvases = [...(valid.canvases || []), ...tombstonedCanvases];
+        const taskIds = new Set((valid.tasks || []).map(item => item.id));
+        const tombstonedTasks = (record.snapshot.tasks || []).filter(item => !taskIds.has(item.id)).map(item => ({ ...item, deleted: true, notes: '', linkedNoteIds: [], tags: [], updatedAt: timestamp() }));
+        if (tombstonedTasks.length) valid.tasks = [...(valid.tasks || []), ...tombstonedTasks];
         await publish({ ...record, snapshot: validateSnapshot(valid), dirty: true });
       });
     },

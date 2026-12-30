@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { validateSnapshot } from '../src/core.js';
 import { pathRegistry, portablePath } from '../src/markdown-paths.js';
 import { IMAGES_FOLDER, imageDataToBytes, imageFilename, imageFolder } from '../src/images.js';
+import { CANVASES_FOLDER, canvasDataToBytes, canvasFilename, canvasFolder } from '../src/canvases.js';
 import { directoryAccess, hideDirectoryOnWindows } from './files.js';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -411,6 +412,21 @@ export async function syncLinkedFolders(value, bindings, userData) {
     for (let i = 1; i <= parts.length; i++) plan.directories.add(parts.slice(0, i).join('/'));
     plan.files.push({ relative, binding: binding.folder, id: imageId, content: Buffer.from(imageDataToBytes(image.data)) });
   }
+  for (const canvas of (snapshot.canvases || []).filter(item => !item.deleted)) {
+    const folder = canvasFolder(canvas.path);
+    const binding = destination(folder);
+    if (!binding) continue;
+    const canvasId = `canvas:${canvas.id}`;
+    destinations.set(canvasId, binding.directory);
+    const plan = plans.get(binding.directory);
+    const relFolder = relativeFolder(folder, binding.folder);
+    const canvasesDir = relFolder ? `${relFolder}/${CANVASES_FOLDER}` : CANVASES_FOLDER;
+    const relative = `${canvasesDir}/${canvasFilename(canvas.path)}`;
+    plan.register(relative, 'file');
+    const parts = canvasesDir.split('/');
+    for (let i = 1; i <= parts.length; i++) plan.directories.add(parts.slice(0, i).join('/'));
+    plan.files.push({ relative, binding: binding.folder, id: canvasId, content: Buffer.from(canvasDataToBytes(canvas.data)) });
+  }
   for (const folder of snapshot.folders) {
     const binding = destination(folder);
     if (!binding) continue;
@@ -432,7 +448,7 @@ export async function syncLinkedFolders(value, bindings, userData) {
       try { await fs.mkdir(created, { mode: 0o700 }); }
       catch (error) { if (error.code !== 'EEXIST') throw error; }
       await plan.access.assertDirectory(relative);
-      if (leaf === IMAGES_FOLDER) await hideDirectoryOnWindows(created);
+      if (leaf === IMAGES_FOLDER || leaf === CANVASES_FOLDER) await hideDirectoryOnWindows(created);
     }
     for (const operation of plan.pending.operations) {
       if (operation.ownershipOnly) {

@@ -7,6 +7,7 @@ import { validatePath, validateSnapshot } from '../src/core.js';
 import { pathRegistry } from '../src/markdown-paths.js';
 import { localDirectoryPath } from '../src/directory.js';
 import { IMAGES_FOLDER, imageDataToBytes } from '../src/images.js';
+import { CANVASES_FOLDER, canvasDataToBytes } from '../src/canvases.js';
 
 const exec = promisify(execFile);
 
@@ -112,6 +113,13 @@ export async function exportMarkdown(value, rootPath) {
     for (let i = 1; i <= parts.length; i++) directories.add(parts.slice(0, i).join('/'));
     files.push({ relative: image.path, folder: dir, name: path.posix.basename(image.path), content: Buffer.from(imageDataToBytes(image.data)) });
   }
+  for (const canvas of (snapshot.canvases || []).filter(item => !item.deleted)) {
+    register(canvas.path, 'file');
+    const dir = parentPath(canvas.path);
+    const parts = dir.split('/').filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) directories.add(parts.slice(0, i).join('/'));
+    files.push({ relative: canvas.path, folder: dir, name: path.posix.basename(canvas.path), content: Buffer.from(canvasDataToBytes(canvas.data)) });
+  }
   const { assertDirectory, inspect } = await directoryAccess(rootPath);
 
   const orderedDirectories = [...directories].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
@@ -145,7 +153,7 @@ export async function exportMarkdown(value, rootPath) {
     try { await fs.mkdir(created, { mode: 0o700 }); }
     catch (error) { if (error.code !== 'EEXIST') throw error; }
     await assertDirectory(relative);
-    if (leaf === IMAGES_FOLDER) await hideDirectoryOnWindows(created);
+    if (leaf === IMAGES_FOLDER || leaf === CANVASES_FOLDER) await hideDirectoryOnWindows(created);
   }
   for (const { relative, folder, name, content } of pending) {
     if (await inspect(relative, 'file')) throw conflict(relative, 'appeared during export');

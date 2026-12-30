@@ -1,5 +1,7 @@
 import { extractNoteTargets, resolveNoteLink } from './markdown-model.js';
 import { validateImages } from './images.js';
+import { validateCanvases, mergeCanvases } from './canvases.js';
+import { validateTasks, mergeTasks } from './tasks.js';
 
 export const EMPTY_VAULT = { notes: [], folders: [] };
 
@@ -30,7 +32,18 @@ export function validateSnapshot(value) {
     for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
   }
   const images = value.images === undefined ? [] : validateImages(value.images);
-  return images.length ? { notes, folders: [...folders].sort((a, b) => a.localeCompare(b)), images } : { notes, folders: [...folders].sort((a, b) => a.localeCompare(b)) };
+  const canvases = value.canvases === undefined ? [] : validateCanvases(value.canvases);
+  for (const canvas of canvases) {
+    if (canvas.deleted) continue;
+    const parts = canvas.folder.split('/').filter(Boolean);
+    for (let i = 1; i <= parts.length; i++) folders.add(parts.slice(0, i).join('/'));
+  }
+  const tasks = value.tasks === undefined ? [] : validateTasks(value.tasks);
+  const result = { notes, folders: [...folders].sort((a, b) => a.localeCompare(b)) };
+  if (images.length) result.images = images;
+  if (canvases.length) result.canvases = canvases;
+  if (tasks.length) result.tasks = tasks;
+  return result;
 }
 
 export function noteLabel(note) {
@@ -88,7 +101,13 @@ export function mergeSnapshots(base, local, remote) {
       images.push(left);
     }
   }
-  return validateSnapshot(images.length ? { notes, folders, images } : { notes, folders });
+  const canvases = mergeCanvases(base.canvases || [], local.canvases || [], remote.canvases || []);
+  const tasks = mergeTasks(base.tasks || [], local.tasks || [], remote.tasks || []);
+  const merged = { notes, folders };
+  if (images.length) merged.images = images;
+  if (canvases.length) merged.canvases = canvases;
+  if (tasks.length) merged.tasks = tasks;
+  return validateSnapshot(merged);
 }
 
 export function linksFor(note, notes) {

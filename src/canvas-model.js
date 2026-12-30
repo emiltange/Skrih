@@ -1,4 +1,5 @@
 import { propertiesBody, withPropertiesBody } from './collections.js';
+import { embedCanvasChunkInPng, pngBytesToDataUrl } from './canvases.js';
 
 const CANVAS_FENCE_LANG = 'skrih-canvas';
 
@@ -44,8 +45,8 @@ export const CANVAS_SHAPES = [
 ];
 
 export const SNAP_PORTS = [
-  { side: 'top', t: 0.2 }, { side: 'top', t: 0.4 }, { side: 'top', t: 0.6 }, { side: 'top', t: 0.8 },
-  { side: 'bottom', t: 0.2 }, { side: 'bottom', t: 0.4 }, { side: 'bottom', t: 0.6 }, { side: 'bottom', t: 0.8 },
+  { side: 'top', t: 0.2 }, { side: 'top', t: 0.35 }, { side: 'top', t: 0.5 }, { side: 'top', t: 0.65 }, { side: 'top', t: 0.8 },
+  { side: 'bottom', t: 0.2 }, { side: 'bottom', t: 0.35 }, { side: 'bottom', t: 0.5 }, { side: 'bottom', t: 0.65 }, { side: 'bottom', t: 0.8 },
   { side: 'left', t: 0.25 }, { side: 'left', t: 0.5 }, { side: 'left', t: 0.75 },
   { side: 'right', t: 0.25 }, { side: 'right', t: 0.5 }, { side: 'right', t: 0.75 },
 ];
@@ -307,20 +308,30 @@ function sampleCubicChain(segs, frac) {
 }
 
 function orthogonalSegmentPoints(p1, p2, side1, side2) {
-  const dx = p2.x - p1.x;
-  const dy = p2.y - p1.y;
+  const STUB = 20;
+  const dir = { top: [0, -1], right: [1, 0], bottom: [0, 1], left: [-1, 0] };
+  const s1 = dir[side1] ? { x: p1.x + dir[side1][0] * STUB, y: p1.y + dir[side1][1] * STUB } : p1;
+  const s2 = dir[side2] ? { x: p2.x + dir[side2][0] * STUB, y: p2.y + dir[side2][1] * STUB } : p2;
+  const dx = s2.x - s1.x;
+  const dy = s2.y - s1.y;
   const horiz1 = side1 === 'left' || side1 === 'right' || (side1 === 'free' && Math.abs(dx) >= Math.abs(dy));
   const horiz2 = side2 === 'left' || side2 === 'right' || (side2 === 'free' && Math.abs(dx) >= Math.abs(dy));
+  const pts = [p1];
+  if (s1 !== p1) pts.push(s1);
   if (horiz1 && horiz2) {
-    const mx = (p1.x + p2.x) / 2;
-    return [p1, { x: mx, y: p1.y }, { x: mx, y: p2.y }, p2];
+    const mx = (s1.x + s2.x) / 2;
+    pts.push({ x: mx, y: s1.y }, { x: mx, y: s2.y });
+  } else if (!horiz1 && !horiz2) {
+    const my = (s1.y + s2.y) / 2;
+    pts.push({ x: s1.x, y: my }, { x: s2.x, y: my });
+  } else if (horiz1) {
+    pts.push({ x: s2.x, y: s1.y });
+  } else {
+    pts.push({ x: s1.x, y: s2.y });
   }
-  if (!horiz1 && !horiz2) {
-    const my = (p1.y + p2.y) / 2;
-    return [p1, { x: p1.x, y: my }, { x: p2.x, y: my }, p2];
-  }
-  if (horiz1) return [p1, { x: p2.x, y: p1.y }, p2];
-  return [p1, { x: p1.x, y: p2.y }, p2];
+  if (s2 !== p2) pts.push(s2);
+  pts.push(p2);
+  return pts;
 }
 
 export function buildEdgeGeometry(a, b, edge = {}) {
@@ -433,4 +444,232 @@ export function buildEdgeGeometry(a, b, edge = {}) {
     }
   }
   return { d, mid, handles };
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function drawWrappedText(ctx, text, x, y, maxW, lineH, maxLines = 3, align = 'left') {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return;
+  ctx.textAlign = align;
+  let line = '';
+  let row = 0;
+  for (let i = 0; i < words.length; i++) {
+    const test = line ? `${line} ${words[i]}` : words[i];
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, y + row * lineH, maxW);
+      line = words[i];
+      row++;
+      if (row >= maxLines - 1) {
+        const rest = [line, ...words.slice(i + 1)].join(' ');
+        ctx.fillText(rest.length > 42 ? `${rest.slice(0, 40)}…` : rest, x, y + row * lineH, maxW);
+        return;
+      }
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, x, y + row * lineH, maxW);
+}
+
+function drawShapePath(ctx, type, x, y, w, h) {
+  ctx.beginPath();
+  switch (type) {
+    case 'shape-ellipse':
+      ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      break;
+    case 'shape-diamond':
+      ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w, y + h / 2); ctx.lineTo(x + w / 2, y + h); ctx.lineTo(x, y + h / 2); ctx.closePath();
+      break;
+    case 'shape-para':
+      ctx.moveTo(x + w * 0.16, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w * 0.84, y + h); ctx.lineTo(x, y + h); ctx.closePath();
+      break;
+    case 'shape-trapezoid':
+      ctx.moveTo(x + w * 0.18, y); ctx.lineTo(x + w * 0.82, y); ctx.lineTo(x + w, y + h); ctx.lineTo(x, y + h); ctx.closePath();
+      break;
+    case 'shape-hexagon':
+      ctx.moveTo(x + w * 0.22, y); ctx.lineTo(x + w * 0.78, y); ctx.lineTo(x + w, y + h / 2); ctx.lineTo(x + w * 0.78, y + h); ctx.lineTo(x + w * 0.22, y + h); ctx.lineTo(x, y + h / 2); ctx.closePath();
+      break;
+    case 'shape-triangle':
+      ctx.moveTo(x, y); ctx.lineTo(x + w, y + h / 2); ctx.lineTo(x, y + h); ctx.closePath();
+      break;
+    case 'shape-cylinder': {
+      const ry = Math.min(14, h * 0.18);
+      ctx.moveTo(x, y + ry);
+      ctx.lineTo(x, y + h - ry);
+      ctx.ellipse(x + w / 2, y + h - ry, w / 2, ry, 0, Math.PI, 0, true);
+      ctx.lineTo(x + w, y + ry);
+      ctx.ellipse(x + w / 2, y + ry, w / 2, ry, 0, 0, Math.PI * 2);
+      break;
+    }
+    case 'shape-rounded':
+      drawRoundedRect(ctx, x, y, w, h, 14);
+      break;
+    case 'shape-callout':
+      ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h * 0.76); ctx.lineTo(x + w * 0.58, y + h * 0.76); ctx.lineTo(x + w * 0.46, y + h); ctx.lineTo(x + w * 0.4, y + h * 0.76); ctx.lineTo(x, y + h * 0.76); ctx.closePath();
+      break;
+    default:
+      drawRoundedRect(ctx, x, y, w, h, type === 'shape-rect' ? 2 : 12);
+      break;
+  }
+}
+
+export async function renderCanvasSceneToPngDataUrl(scene, meta = {}) {
+  const nodes = Array.isArray(scene?.nodes) ? scene.nodes : [];
+  const edges = Array.isArray(scene?.edges) ? scene.edges : [];
+  const byId = new Map(nodes.map(n => [n.id, n]));
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const expand = (x, y) => {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  };
+  for (const n of nodes) { expand(n.x, n.y); expand(n.x + n.w, n.y + n.h); }
+  for (const e of edges) {
+    const a = resolveEndpoint(e.from, byId);
+    const b = resolveEndpoint(e.to, byId);
+    expand(a.x, a.y); expand(b.x, b.y);
+    for (const wp of e.waypoints || []) if (wp) expand(wp.x, wp.y);
+  }
+  if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 420; maxY = 220; }
+  const pad = 32;
+  const width = Math.max(240, Math.ceil(maxX - minX + pad * 2));
+  const height = Math.max(140, Math.ceil(maxY - minY + pad * 2));
+  const maxPixels = 10_000_000;
+  const scale = Math.min(2, Math.sqrt(maxPixels / (width * height)));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  // Clean paper background (compresses tiny in PNG without noisy dot grid)
+  ctx.fillStyle = '#fffdf9';
+  ctx.fillRect(0, 0, width, height);
+  ctx.translate(pad - minX, pad - minY);
+
+  const ordered = [...nodes].sort((a, b) => (a.type === 'group' ? 0 : 1) - (b.type === 'group' ? 0 : 1));
+  for (const n of ordered) {
+    const pal = CANVAS_COLORS[n.color] || CANVAS_COLORS.neutral;
+    ctx.save();
+    if (n.type === 'group') {
+      drawRoundedRect(ctx, n.x, n.y, n.w, n.h, 14);
+      ctx.fillStyle = `${pal.border}14`;
+      ctx.fill();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = pal.border;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#1d1c1a';
+      ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(n.title || '', n.x + 12, n.y + 10, n.w - 24);
+    } else if (n.type?.startsWith('shape-')) {
+      if (n.type !== 'shape-text') {
+        drawShapePath(ctx, n.type, n.x, n.y, n.w, n.h);
+        ctx.fillStyle = pal.bg;
+        ctx.fill();
+        ctx.strokeStyle = pal.border;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#1d1c1a';
+      ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'middle';
+      drawWrappedText(ctx, n.title, n.x + n.w / 2, n.y + n.h / 2 - (n.body ? 8 : 0), n.w - 24, 15, 2, 'center');
+      if (n.body) {
+        ctx.fillStyle = '#46433e';
+        ctx.font = '400 11px system-ui, -apple-system, sans-serif';
+        drawWrappedText(ctx, n.body, n.x + n.w / 2, n.y + n.h / 2 + 10, n.w - 24, 14, 2, 'center');
+      }
+    } else {
+      drawRoundedRect(ctx, n.x, n.y, n.w, n.h, n.type === 'process' ? 18 : 14);
+      ctx.fillStyle = pal.bg;
+      ctx.fill();
+      ctx.strokeStyle = pal.border;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#1d1c1a';
+      ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(n.title || '', n.x + 12, n.y + 11, n.w - 24);
+      if (n.body) {
+        ctx.fillStyle = '#46433e';
+        ctx.font = '400 11px system-ui, -apple-system, sans-serif';
+        drawWrappedText(ctx, n.body, n.x + 12, n.y + 30, n.w - 24, 15, 3, 'left');
+      }
+    }
+    ctx.restore();
+  }
+
+  // Edges + arrowheads + labels
+  for (const edge of edges) {
+    const a = resolveEndpoint(edge.from, byId);
+    const b = resolveEndpoint(edge.to, byId);
+    const geom = buildEdgeGeometry(a, b, edge);
+    const colObj = EDGE_COLORS.find(c => c.id === edge.color) || EDGE_COLORS[0];
+    const stroke = colObj.hex;
+    ctx.save();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = edge.width || 2;
+    if (edge.lineStyle === 'dashed') ctx.setLineDash([7, 5]);
+    if (edge.lineStyle === 'dotted') ctx.setLineDash([2, 5]);
+    ctx.stroke(new Path2D(geom.d));
+    ctx.setLineDash([]);
+    // End arrowhead
+    if ((edge.endHead || 'arrow') !== 'none') {
+      const prev = (edge.waypoints || []).filter(Boolean).at(-1) || a;
+      const angle = Math.atan2(b.y - prev.y, b.x - prev.x);
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(angle);
+      ctx.fillStyle = stroke;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(-9, -4.5); ctx.lineTo(-9, 4.5); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    if (edge.label) {
+      ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+      const tw = ctx.measureText(edge.label).width;
+      const pw = tw + 16;
+      const ph = 20;
+      drawRoundedRect(ctx, geom.mid.x - pw / 2, geom.mid.y - ph / 2, pw, ph, 10);
+      ctx.fillStyle = '#fffdf9';
+      ctx.fill();
+      ctx.strokeStyle = '#e0dcd3';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#46433e';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(edge.label, geom.mid.x, geom.mid.y);
+    }
+    ctx.restore();
+  }
+
+  const blob = await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Could not render canvas PNG.'))), 'image/png'));
+  const rawBytes = new Uint8Array(await blob.arrayBuffer());
+  const embedded = embedCanvasChunkInPng(rawBytes, {
+    id: meta.id || '',
+    title: meta.title || 'Untitled Canvas',
+    version: 1,
+    viewport: scene?.viewport || { panX: 24, panY: 24, zoom: 1 },
+    nodes,
+    edges,
+  });
+  return pngBytesToDataUrl(embedded);
 }

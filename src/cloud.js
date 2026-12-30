@@ -1,6 +1,7 @@
 import { validateSnapshot } from './core.js';
 import { portablePath, pathRegistry } from './markdown-paths.js';
 import { bytesToImageData, imageDataToBytes, isHiddenImagePath, mimeForFilename } from './images.js';
+import { canvasDataToBytes, canvasFilename, canvasFolder, extractCanvasChunkFromPng, isHiddenCanvasPath, pngBytesToDataUrl } from './canvases.js';
 
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/drive.file openid profile email';
 const MICROSOFT_SCOPE = 'https://graph.microsoft.com/Files.ReadWrite.AppFolder';
@@ -473,6 +474,7 @@ export async function importMarkdownFiles(fileList) {
   const register = pathRegistry();
   const entries = [];
   const imageEntries = [];
+  const canvasEntries = [];
   for (const file of Array.from(fileList || [])) {
     const path = file.webkitRelativePath || file.name;
     if (/\.md$/i.test(path)) {
@@ -483,6 +485,10 @@ export async function importMarkdownFiles(fileList) {
       portablePath(path);
       register(path, 'file');
       imageEntries.push({ file, path });
+    } else if (isHiddenCanvasPath(path)) {
+      portablePath(path);
+      register(path, 'file');
+      canvasEntries.push({ file, path });
     }
   }
   if (entries.length > 20000) throw new Error('Import supports at most 20,000 Markdown files at once.');
@@ -504,7 +510,28 @@ export async function importMarkdownFiles(fileList) {
       images.push({ path, data, updatedAt: Number.isSafeInteger(file.lastModified) && file.lastModified >= 0 ? file.lastModified : Date.now() });
     } catch { /* Invalid or oversized files in .images are skipped rather than blocking Markdown import. */ }
   }
-  return validateSnapshot(images.length ? { notes, folders: [...folders], images } : { notes, folders: [...folders] });
+  const canvases = [];
+  for (const { file, path } of canvasEntries) {
+    if (typeof file.arrayBuffer !== 'function') continue;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const data = pngBytesToDataUrl(bytes);
+      const meta = extractCanvasChunkFromPng(bytes);
+      canvases.push({
+        id: typeof meta?.id === 'string' && meta.id ? meta.id : crypto.randomUUID(),
+        title: typeof meta?.title === 'string' && meta.title ? meta.title : canvasFilename(path).replace(/\.png$/i, ''),
+        folder: canvasFolder(path),
+        path,
+        data,
+        scene: meta?.nodes ? { version: 1, viewport: meta.viewport || { panX: 24, panY: 24, zoom: 1 }, nodes: meta.nodes, edges: meta.edges || [] } : { version: 1, viewport: { panX: 24, panY: 24, zoom: 1 }, nodes: [], edges: [] },
+        updatedAt: Number.isSafeInteger(file.lastModified) && file.lastModified >= 0 ? file.lastModified : Date.now(),
+      });
+    } catch { /* Skip invalid PNGs in .canvases */ }
+  }
+  const imported = { notes, folders: [...folders] };
+  if (images.length) imported.images = images;
+  if (canvases.length) imported.canvases = canvases;
+  return validateSnapshot(imported);
 }
 
 async function existingDirectory(root, path) {
@@ -530,6 +557,8 @@ export async function exportMarkdownFolder(value) {
   for (const note of notes) register(`${note.folder ? `${note.folder}/` : ''}${note.title}.md`, 'file');
   const images = (snapshot.images || []).filter(item => !item.deleted);
   for (const image of images) register(image.path, 'file');
+  const canvases = (snapshot.canvases || []).filter(item => !item.deleted);
+  for (const canvas of canvases) register(canvas.path, 'file');
   if (globalThis.window?.nitrobisonDesktop?.isDesktop) return window.nitrobisonDesktop.exportMarkdown(snapshot);
   if (typeof globalThis.showDirectoryPicker !== 'function') throw new Error('Folder export needs a supporting Chromium browser on HTTPS or localhost. Use Download JSON for a portable complete backup.');
   const root = await globalThis.showDirectoryPicker({ mode: 'readwrite', id: 'herd-vault-export' });
@@ -554,6 +583,20 @@ export async function exportMarkdownFolder(value) {
       const actual = new Uint8Array(await (await existing.getFile()).arrayBuffer());
       if (actual.length !== expected.length || actual.some((byte, index) => byte !== expected[index])) {
         throw new Error(`Export conflict: ${image.path} already exists with different content. Choose an empty destination or move the existing file; nothing has been overwritten.`);
+      }
+    } else pending.push({ folder, name, content: expected });
+  }
+  for (const canvas of canvases) {
+    const slash = canvas.path.lastIndexOf('/');
+    const folder = canvas.path.slice(0, slash);
+    const name = canvas.path.slice(slash + 1);
+    const expected = canvasDataToBytes(canvas.data);
+    const directory = await existingDirectory(root, folder);
+    const existing = await existingFile(directory, name);
+    if (existing) {
+      const actual = new Uint8Array(await (await existing.getFile()).arrayBuffer());
+      if (actual.length !== expected.length || actual.some((byte, index) => byte !== expected[index])) {
+        throw new Error(`Export conflict: ${canvas.path} already exists with different content. Choose an empty destination or move the existing file; nothing has been overwritten.`);
       }
     } else pending.push({ folder, name, content: expected });
   }

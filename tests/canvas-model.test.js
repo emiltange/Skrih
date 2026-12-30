@@ -134,9 +134,11 @@ test('buildEdgeGeometry keeps fixed handle count and prevents backward hook on c
   assert.equal(ortho.handles.length, 2);
 });
 
-test('catalog constants expose 20 Draw.io shapes, 14 snap ports, and overlap detection', () => {
+test('catalog constants expose 20 Draw.io shapes, 16 snap ports (including top/bottom center), and overlap detection', () => {
   assert.equal(CANVAS_SHAPES.length, 20);
-  assert.equal(SNAP_PORTS.length, 14);
+  assert.equal(SNAP_PORTS.length, 16);
+  assert.ok(SNAP_PORTS.some(p => p.side === 'top' && p.t === 0.5));
+  assert.ok(SNAP_PORTS.some(p => p.side === 'bottom' && p.t === 0.5));
   assert.equal(rectsOverlap({ x: 0, y: 0, w: 100, h: 100 }, { x: 80, y: 80, w: 50, h: 50 }), true);
   assert.equal(rectsOverlap({ x: 0, y: 0, w: 100, h: 100 }, { x: 120, y: 0, w: 50, h: 50 }), false);
 });
