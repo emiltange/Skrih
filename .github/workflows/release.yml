@@ -24,6 +24,9 @@ on:
       tag:
         description: Release tag, e.g. v1.6.1
         required: true
+      ref:
+        description: Optional git ref to build (defaults to tag)
+        required: false
 
 permissions:
   contents: write
@@ -35,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.ref || inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -86,7 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.ref || inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -126,7 +129,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.ref || inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:

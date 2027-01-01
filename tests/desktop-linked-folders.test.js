@@ -10,7 +10,7 @@ import { directoryAccess } from '../desktop/files.js';
 const note = (overrides = {}) => ({ id: 'one', title: 'Welcome', folder: 'Work', content: '# Hello\n', updatedAt: 1, ...overrides });
 const snapshot = (notes = [note()], folders = []) => ({ notes, folders });
 async function fixture(t) {
-  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'nitrobison-linked-'));
+  const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'nitrobison-linked-')));
   t.after(() => fs.rm(base, { recursive: true, force: true }));
   const root = path.join(base, 'notes');
   const profile = path.join(base, 'profile');

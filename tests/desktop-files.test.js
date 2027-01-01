@@ -10,7 +10,7 @@ const note = (overrides = {}) => ({ id: 'one', title: 'Welcome', folder: '', con
 const snapshot = (notes = [note()], folders = []) => ({ notes, folders });
 
 async function temporaryDirectory(t) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nitrobison-export-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'nitrobison-export-')));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
