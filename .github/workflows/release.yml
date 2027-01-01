@@ -1,13 +1,19 @@
-# Builds the Windows installer and the Android APK for a version tag, signs the installer through
-# SignPath when configured, and attaches both to the GitHub release for that tag.
+# Builds the Windows installer, macOS DMG installers (Apple Silicon arm64 and Intel x64), and the
+# Android APK for a version tag, signs the installers when configured, and attaches all assets to
+# the GitHub release for that tag.
 #
 # Android signing (required): secrets ANDROID_KEYSTORE_BASE64 (PKCS12 keystore, alias nitrobison)
 # and ANDROID_KEYSTORE_PASSWORD. Updates only install over apps signed with the same key.
 #
-# Signing setup (once SignPath Foundation has approved the project):
+# Windows signing setup (once SignPath Foundation has approved the project):
 #   Secret   SIGNPATH_API_TOKEN
 #   Variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG
 # Without them the installer is published unsigned.
+#
+# macOS signing & notarization (optional):
+#   Secrets  MAC_CSC_LINK (base64 Developer ID Application .p12), MAC_CSC_KEY_PASSWORD,
+#            APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+# Without them the macOS .dmg installers are published ad-hoc signed.
 name: Release
 
 on:
@@ -114,3 +120,40 @@ jobs:
           # Both jobs may create the release; whichever loses the race just reuses it.
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Skrih ${TAG#v}" --notes "See CHANGELOG.md." || gh release view "$TAG" >/dev/null
           gh release upload "$TAG" "$apk" --clobber
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run desktop:mac
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.MAC_CSC_LINK != '' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers
+          path: release/Skrih-*-macos-*.dmg
+          if-no-files-found: error
+
+      - name: Attach macOS installers to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Skrih ${TAG#v}" --notes "See CHANGELOG.md." || gh release view "$TAG" >/dev/null
+          gh release upload "$TAG" release/Skrih-*-macos-*.dmg --clobber

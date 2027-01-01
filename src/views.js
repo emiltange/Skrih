@@ -34,7 +34,12 @@ const metadata = record => {
   return items.length ? `<div class="collection-metadata">${items.join('')}</div>` : '';
 };
 const newPage = (status, readOnly, standalone = false) => `<button type="button" class="collection-column-new" data-new-status="${html(status)}" ${readOnly ? 'disabled' : ''}><span aria-hidden="true">+</span> ${standalone ? 'New task' : 'New page'}</button>`;
-const card = (record, statuses, readOnly, drag = false, compact = false) => `<article class="collection-card${compact ? ' collection-compact-record' : ''}" data-record-id="${html(record.note.id)}" data-tone="${statusTone(record.properties.status)}" ${drag && !readOnly && !record.error ? `draggable="true" data-board-note="${html(record.note.id)}"` : ''}>${title(record)}${metadata(record)}<div class="collection-card-controls">${statusControl(record, statuses, readOnly)}${actions(record)}</div>${error(record)}</article>`;
+const cardGrip = '<svg class="collection-card-grip" viewBox="0 0 12 16" aria-hidden="true"><circle cx="3.5" cy="3.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="3.5" r="1.2" fill="currentColor"/><circle cx="3.5" cy="8" r="1.2" fill="currentColor"/><circle cx="8.5" cy="8" r="1.2" fill="currentColor"/><circle cx="3.5" cy="12.5" r="1.2" fill="currentColor"/><circle cx="8.5" cy="12.5" r="1.2" fill="currentColor"/></svg>';
+const card = (record, statuses, readOnly, drag = false, compact = false) => {
+  const canDrag = drag && !readOnly && !record.error;
+  const heading = canDrag ? `<div class="collection-card-top">${cardGrip}${title(record)}</div>` : title(record);
+  return `<article class="collection-card${compact ? ' collection-compact-record' : ''}" data-record-id="${html(record.note.id)}" data-tone="${statusTone(record.properties.status)}" ${canDrag ? `data-board-note="${html(record.note.id)}" tabindex="0"` : ''}>${heading}${metadata(record)}<div class="collection-card-controls">${statusControl(record, statuses, readOnly)}${actions(record)}</div>${error(record)}</article>`;
+};
 
 function table(records, statuses, readOnly, standalone = false) {
   return `<div class="collection-scroll" tabindex="0" role="region" aria-label="Task table"><table class="collection-table"><thead><tr><th scope="col">Task</th><th scope="col">Status</th><th scope="col">Folder</th><th scope="col">Schedule</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${records.map(record => `<tr data-record-id="${html(record.note.id)}" data-tone="${statusTone(record.properties.status)}"><td>${title(record)}${linkedRefs(record)}${record.tags.length ? `<div class="collection-tags">${tags(record)}</div>` : ''}${error(record)}</td><td>${statusControl(record, statuses, readOnly)}</td><td class="collection-table-folder">${html(record.note.folder || 'Vault root')}</td><td><div class="collection-table-dates">${['start', 'end'].map(key => `<label><span class="sr-only">${key === 'start' ? 'Start' : 'Inclusive end'} date for ${html(record.note.title)}</span><input type="date" min="0001-01-01" max="9999-12-31" data-property="${key}" data-id="${html(record.note.id)}" value="${html(record.properties[key])}" ${readOnly || record.error ? 'disabled' : ''}/></label>`).join('<span aria-hidden="true">→</span>')}</div></td><td>${actions(record)}</td></tr>`).join('') || `<tr><td colspan="5" class="collection-empty">${standalone ? 'No tasks yet. Create a standalone task and optionally link any Markdown page.' : 'No matching tasks.'}</td></tr>`}</tbody><tfoot><tr><td colspan="5">${newPage('Not started', readOnly, standalone)}</td></tr></tfoot></table></div>`;
@@ -46,7 +51,7 @@ function board(records, statuses, customStatuses, readOnly, addingSwimlane, allR
     const matches = records.filter(record => record.properties.status === status);
     // Empty means no task has this status, not merely that the search hides them all.
     const removable = !readOnly && customSet.has(status) && !allRecords.some(record => record.properties.status === status);
-    return `<section class="collection-column" data-board-status="${html(status)}" data-tone="${statusTone(status)}" aria-label="${html(statusLabel(status))}"><header class="collection-column-heading"><h2 class="collection-status-pill"><span class="collection-status-dot" aria-hidden="true"></span>${html(statusLabel(status))}</h2><span class="collection-column-count" aria-label="${matches.length} tasks">${matches.length}</span>${removable ? `<button type="button" class="collection-swimlane-remove" data-remove-swimlane="${html(status)}" aria-label="Remove ${html(status)} swimlane" title="Remove empty swimlane">×</button>` : ''}</header>${matches.length ? `<div class="collection-column-cards">${matches.map(record => card(record, statuses, readOnly, true)).join('')}</div>` : ''}${newPage(status, readOnly, standalone)}</section>`;
+    return `<section class="collection-column" data-board-status="${html(status)}" data-tone="${statusTone(status)}" aria-label="${html(statusLabel(status))}"><header class="collection-column-heading"><h2 class="collection-status-pill"><span class="collection-status-dot" aria-hidden="true"></span>${html(statusLabel(status))}</h2><span class="collection-column-count" aria-label="${matches.length} tasks">${matches.length}</span>${removable ? `<button type="button" class="collection-swimlane-remove" data-remove-swimlane="${html(status)}" aria-label="Remove ${html(status)} swimlane" title="Remove empty swimlane">×</button>` : ''}</header><div class="collection-column-cards">${matches.map(record => card(record, statuses, readOnly, true)).join('')}</div>${newPage(status, readOnly, standalone)}</section>`;
   }).join('')}${readOnly ? '' : `<section class="collection-column collection-column--add" aria-label="Add swimlane">${addingSwimlane ? `<form class="collection-swimlane-form"><label class="sr-only" for="new-swimlane-input">Swimlane name</label><input id="new-swimlane-input" name="swimlane" placeholder="Swimlane name (e.g. Blocked)…" maxlength="80" required autocomplete="off"/><div class="collection-swimlane-actions"><button type="submit" class="collection-new">Add</button><button type="button" class="collection-export" data-cancel-swimlane>Cancel</button></div></form>` : `<button type="button" class="collection-add-swimlane" data-add-swimlane><span aria-hidden="true">+</span> Add swimlane</button>`}</section>`}</div>`;
 }
 
@@ -96,6 +101,8 @@ export function renderCollections(container, { notes, tasks, tag, folder, layout
   folder ??= null;
   tag ||= '';
   clearTimeout(container._searchTimer);
+  container._cleanupDrag?.();
+  container._cleanupDrag = null;
   date ||= todayDate();
   if (!NOTE_LAYOUTS.includes(layout)) layout = 'Table';
   const cleanCustom = customStatuses.filter(s => typeof s === 'string' && s.trim() && !NOTE_STATUSES.includes(s));
@@ -160,11 +167,17 @@ export function renderCollections(container, { notes, tasks, tag, folder, layout
     };
   }
   const reduceMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches || container._keyboardInteraction || searchFocus;
+  const lastDropId = container._lastDropId || null;
+  const lastDropStatus = container._lastDropStatus || null;
   const nextRects = new Map();
   for (const element of container.querySelectorAll('[data-record-id]')) {
     const next = element.getBoundingClientRect();
     const previous = container._prevRects.get(element.dataset.recordId);
     nextRects.set(element.dataset.recordId, next);
+    if (element.dataset.recordId === lastDropId) {
+      if (!reduceMotion) element.classList.add('is-settled-kiss');
+      continue;
+    }
     if (!reduceMotion && previous && element.animate) {
       const dx = previous.left - next.left;
       const dy = previous.top - next.top;
@@ -172,8 +185,14 @@ export function renderCollections(container, { notes, tasks, tag, folder, layout
     }
     if (!reduceMotion && element.dataset.recordId === container._lastPatchedId) element.classList.add('is-landing');
   }
+  if (!reduceMotion && lastDropStatus) {
+    const targetCol = [...container.querySelectorAll('.collection-column[data-board-status]')].find(col => col.dataset.boardStatus === lastDropStatus);
+    targetCol?.querySelector('.collection-status-pill')?.classList.add('is-badge-pop');
+  }
   container._prevRects = nextRects;
   container._lastPatchedId = null;
+  container._lastDropId = null;
+  container._lastDropStatus = null;
   if (searchFocus) {
     const input = container.querySelector('[data-view-search]');
     input.focus({ preventScroll: true });
@@ -238,40 +257,318 @@ export function renderCollections(container, { notes, tasks, tag, folder, layout
     control.disabled = true;
     void patchRecord(record, { [control.dataset.property]: control.value }).catch(failure => { control.value = record.properties[control.dataset.property]; onError?.(failure); }).finally(() => { if (control.isConnected) control.disabled = false; });
   };
-  let dragged = null;
-  const clearDrag = () => {
-    dragged = null;
-    container.querySelectorAll('.is-drag-over, .is-dragging').forEach(element => element.classList.remove('is-drag-over', 'is-dragging'));
-  };
-  container.ondragstart = event => {
-    const control = event.target.closest('[data-board-note]');
-    if (!control || readOnly) return;
-    dragged = records.find(record => record.note.id === control.dataset.boardNote);
-    if (!dragged || dragged.error) { event.preventDefault(); return; }
-    container._keyboardInteraction = false;
-    control.classList.add('is-dragging');
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('application/x-nitrobison-status', dragged.note.id);
-  };
-  container.ondragover = event => {
-    const column = event.target.closest('[data-board-status]');
-    if (!column || !dragged || readOnly) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    container.querySelectorAll('.is-drag-over').forEach(element => { if (element !== column) element.classList.remove('is-drag-over'); });
-    column.classList.add('is-drag-over');
-  };
-  container.ondragleave = event => {
-    const column = event.target.closest('[data-board-status]');
-    if (column && !column.contains(event.relatedTarget)) column.classList.remove('is-drag-over');
-  };
-  container.ondrop = event => {
-    const column = event.target.closest('[data-board-status]');
-    const record = dragged;
-    clearDrag();
-    if (!column || !record || readOnly) return;
-    event.preventDefault();
-    if (record.properties.status !== column.dataset.boardStatus) void patchRecord(record, { status: column.dataset.boardStatus }).catch(onError);
-  };
-  container.ondragend = clearDrag;
+  // Remove legacy HTML5 drag handlers in favor of window-level pointer drag with M3 physics.
+  container.ondragstart = null;
+  container.ondragover = null;
+  container.ondragleave = null;
+  container.ondrop = null;
+  container.ondragend = null;
+
+  if (layout === 'Board' && !readOnly) {
+    const doc = container.ownerDocument;
+    const win = doc.defaultView || window;
+    const flipAnims = new WeakMap();
+    let suppressClick = false;
+    let activeCleanup = null;
+
+    const motionIsReduced = () => Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    const motionIsStandard = () => doc.documentElement?.dataset?.motion === 'standard';
+
+    const flipSiblings = mutate => {
+      if (motionIsReduced()) { mutate(); return; }
+      const cards = [...container.querySelectorAll('.collection-card[data-board-note]')];
+      for (const item of cards) {
+        const prevAnim = flipAnims.get(item);
+        if (prevAnim) { prevAnim.cancel(); flipAnims.delete(item); }
+      }
+      const first = new Map(cards.map(item => [item, item.getBoundingClientRect()]));
+      mutate();
+      const duration = motionIsStandard() ? 260 : 420;
+      const easing = motionIsStandard()
+        ? 'cubic-bezier(0.2, 0, 0, 1)'
+        : (win.getComputedStyle?.(doc.documentElement).getPropertyValue('--spring-spatial-default').trim() || 'cubic-bezier(0.28, 1.32, 0.56, 1)');
+      for (const item of cards) {
+        const prev = first.get(item);
+        if (!prev || !item.isConnected || typeof item.animate !== 'function') continue;
+        const next = item.getBoundingClientRect();
+        const dx = prev.left - next.left;
+        const dy = prev.top - next.top;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+        const frames = [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }];
+        let anim;
+        try { anim = item.animate(frames, { duration, easing }); }
+        catch { anim = item.animate(frames, { duration, easing: 'cubic-bezier(0.28, 1.32, 0.56, 1)' }); }
+        flipAnims.set(item, anim);
+        anim.onfinish = () => { if (flipAnims.get(item) === anim) flipAnims.delete(item); };
+        anim.oncancel = () => { if (flipAnims.get(item) === anim) flipAnims.delete(item); };
+      }
+    };
+
+    const onCaptureClick = event => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    container.addEventListener('click', onCaptureClick, true);
+
+    container._cleanupDrag = () => {
+      activeCleanup?.();
+      container.removeEventListener('click', onCaptureClick, true);
+    };
+
+    for (const cardEl of container.querySelectorAll('.collection-card[data-board-note]')) {
+      cardEl.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || event.target.closest('select, input, option, .collection-properties, .collection-tag, .collection-status-field')) return;
+        const record = records.find(item => item.note.id === cardEl.dataset.boardNote);
+        if (!record || record.error) return;
+        const origCol = cardEl.closest('.collection-column[data-board-status]');
+        const origList = origCol?.querySelector('.collection-column-cards');
+        if (!origCol || !origList) return;
+        activeCleanup?.();
+        container._keyboardInteraction = false;
+
+        const origStatus = origCol.dataset.boardStatus;
+        const origTone = statusTone(origStatus);
+        const origSiblings = [...origList.querySelectorAll('.collection-card[data-board-note]')];
+        const origSlot = origSiblings.indexOf(cardEl);
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const rect = cardEl.getBoundingClientRect();
+        const grabX = startX - rect.left;
+        const grabY = startY - rect.top;
+        const pointerId = event.pointerId;
+
+        let dragging = false;
+        let settled = false;
+        let lastX = startX;
+        let velX = 0;
+        let tilt = 0;
+        let rafId = 0;
+        let overlay = null;
+        let tiltLayer = null;
+        let dragCard = null;
+        let destPill = null;
+        let placeholder = null;
+        let hoverStatus = origStatus;
+        let hoverSlot = origSlot;
+        let hoverOutside = false;
+
+        const setHighlight = status => {
+          for (const col of container.querySelectorAll('.collection-column[data-board-status]')) {
+            col.classList.toggle('is-drop-target', col.dataset.boardStatus === status);
+          }
+        };
+
+        const tickTilt = () => {
+          if (!dragging || settled) return;
+          const expressive = !motionIsStandard();
+          const maxTilt = motionIsReduced() ? 0 : expressive ? 4.8 : 1.8;
+          const targetTilt = Math.max(-maxTilt, Math.min(maxTilt, velX * (expressive ? 0.28 : 0.12)));
+          tilt += (targetTilt - tilt) * 0.24;
+          velX *= 0.78;
+          if (Math.abs(tilt) < 0.02) tilt = 0;
+          if (tiltLayer) tiltLayer.style.transform = `rotate(${tilt.toFixed(2)}deg)`;
+          rafId = win.requestAnimationFrame(tickTilt);
+        };
+
+        const placePlaceholder = (targetStatus, slot) => {
+          const col = [...container.querySelectorAll('.collection-column[data-board-status]')].find(item => item.dataset.boardStatus === targetStatus);
+          const list = col?.querySelector('.collection-column-cards');
+          if (!col || !list) return;
+          const siblings = [...list.querySelectorAll('.collection-card[data-board-note]')];
+          const clamped = Math.max(0, Math.min(slot, siblings.length));
+          const refNode = siblings[clamped] || null;
+          if (placeholder.parentElement === list && placeholder.nextElementSibling === refNode) return;
+          placeholder.dataset.tone = statusTone(targetStatus);
+          flipSiblings(() => { list.insertBefore(placeholder, refNode); });
+        };
+
+        const beginDrag = () => {
+          dragging = true;
+          suppressClick = true;
+          doc.body.classList.add('is-dragging-task');
+
+          placeholder = doc.createElement('div');
+          placeholder.className = 'collection-drop-placeholder';
+          placeholder.dataset.tone = origTone;
+          placeholder.style.height = `${Math.round(rect.height)}px`;
+
+          overlay = doc.createElement('div');
+          overlay.className = 'task-drag-overlay';
+          overlay.style.width = `${Math.round(rect.width)}px`;
+          overlay.style.transform = `translate3d(${rect.left}px, ${rect.top}px, 0)`;
+
+          tiltLayer = doc.createElement('div');
+          tiltLayer.className = 'task-drag-tilt';
+
+          dragCard = cardEl.cloneNode(true);
+          dragCard.className = 'collection-card task-drag-card';
+          dragCard.removeAttribute('data-board-note');
+          dragCard.removeAttribute('data-record-id');
+          dragCard.removeAttribute('tabindex');
+          dragCard.style.width = '100%';
+          destPill = doc.createElement('span');
+          destPill.className = 'task-drag-dest';
+          destPill.dataset.tone = origTone;
+          destPill.textContent = `Moving · ${statusLabel(origStatus)}`;
+          dragCard.prepend(destPill);
+
+          tiltLayer.appendChild(dragCard);
+          overlay.appendChild(tiltLayer);
+          doc.body.appendChild(overlay);
+
+          cardEl.replaceWith(placeholder);
+          setHighlight(origStatus);
+
+          win.requestAnimationFrame(() => {
+            if (dragCard && !settled) dragCard.classList.add('is-lifted');
+          });
+          rafId = win.requestAnimationFrame(tickTilt);
+          doc.addEventListener('keydown', onKeyDown);
+        };
+
+        const onMove = ev => {
+          if (ev.pointerId !== pointerId || settled) return;
+          if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+          if (!dragging) {
+            if (ev.target?.tagName === 'BUTTON' || event.target?.closest('button.collection-note-title')) {
+              /* Allow drag starting from title text cleanly once past threshold. */
+            }
+            beginDrag();
+          }
+          velX = ev.clientX - lastX;
+          lastX = ev.clientX;
+          const x = ev.clientX - grabX;
+          const y = ev.clientY - grabY;
+          overlay.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+
+          const cx = x + rect.width / 2;
+          const cy = y + rect.height / 2;
+          const hitCol = [...container.querySelectorAll('.collection-column[data-board-status]')].find(col => {
+            const r = col.getBoundingClientRect();
+            return cx >= r.left - 12 && cx <= r.right + 12 && cy >= r.top - 24 && cy <= r.bottom + 36;
+          });
+
+          if (!hitCol) {
+            hoverOutside = true;
+            setHighlight('');
+            destPill.dataset.tone = 'cancel';
+            destPill.textContent = 'Release to cancel';
+            hoverStatus = origStatus;
+            hoverSlot = origSlot;
+            placePlaceholder(origStatus, origSlot);
+            return;
+          }
+
+          hoverOutside = false;
+          const nextStatus = hitCol.dataset.boardStatus;
+          const list = hitCol.querySelector('.collection-column-cards');
+          const siblings = [...list.querySelectorAll('.collection-card[data-board-note]')];
+          let nextSlot = siblings.length;
+          for (let i = 0; i < siblings.length; i++) {
+            const r = siblings[i].getBoundingClientRect();
+            if (cy < r.top + r.height / 2) { nextSlot = i; break; }
+          }
+          hoverStatus = nextStatus;
+          hoverSlot = nextSlot;
+          setHighlight(nextStatus);
+          destPill.dataset.tone = statusTone(nextStatus);
+          destPill.textContent = nextStatus === origStatus ? `Reorder · ${statusLabel(nextStatus)}` : `Move to ${statusLabel(nextStatus)}`;
+          placePlaceholder(nextStatus, nextSlot);
+        };
+
+        const cleanup = () => {
+          win.cancelAnimationFrame(rafId);
+          win.removeEventListener('pointermove', onMove);
+          win.removeEventListener('pointerup', onUp);
+          win.removeEventListener('pointercancel', onCancel);
+          win.removeEventListener('blur', onBlur);
+          doc.removeEventListener('keydown', onKeyDown);
+          if (activeCleanup === cancelNow) activeCleanup = null;
+        };
+
+        const finish = cancelled => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          if (!dragging) return;
+
+          setHighlight('');
+          doc.body.classList.remove('is-dragging-task');
+          const shouldDrop = !cancelled && !hoverOutside && hoverStatus !== origStatus;
+          if (!shouldDrop && (cancelled || hoverOutside)) placePlaceholder(origStatus, origSlot);
+
+          const destRect = placeholder.getBoundingClientRect();
+          const dropMs = motionIsReduced() ? 0 : (motionIsStandard() ? 230 : 320);
+
+          placeholder.classList.add('is-fading');
+          overlay.classList.add('is-settling');
+          tiltLayer.classList.add('is-settling');
+          tiltLayer.style.transform = 'rotate(0deg)';
+          dragCard.classList.remove('is-lifted');
+          dragCard.classList.add('is-settling');
+          if (cancelled || hoverOutside) {
+            destPill.dataset.tone = origTone;
+            destPill.textContent = 'Cancelled';
+          }
+          overlay.style.transform = `translate3d(${destRect.left}px, ${destRect.top}px, 0)`;
+
+          let done = false;
+          let fallback = 0;
+          const complete = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(fallback);
+            overlay.removeEventListener('transitionend', onEnd);
+            overlay.remove();
+            if (shouldDrop) {
+              container._lastDropId = record.note.id;
+              container._lastDropStatus = hoverStatus;
+              if (placeholder.isConnected) placeholder.replaceWith(cardEl);
+              void patchRecord(record, { status: hoverStatus }).catch(onError);
+            } else if (placeholder.isConnected) {
+              placeholder.replaceWith(cardEl);
+            }
+            win.setTimeout(() => { suppressClick = false; }, 0);
+          };
+          const onEnd = ev => {
+            if (ev.target !== overlay || ev.propertyName !== 'transform') return;
+            complete();
+          };
+          if (dropMs === 0) complete();
+          else {
+            overlay.addEventListener('transitionend', onEnd);
+            fallback = win.setTimeout(complete, dropMs + 40);
+          }
+        };
+
+        const cancelNow = () => finish(true);
+        const onUp = ev => { if (ev.pointerId === pointerId) finish(false); };
+        const onCancel = ev => { if (ev.pointerId === pointerId) finish(true); };
+        const onBlur = () => finish(true);
+        const onKeyDown = ev => { if (ev.key === 'Escape') { ev.preventDefault(); finish(true); } };
+
+        activeCleanup = cancelNow;
+        win.addEventListener('pointermove', onMove);
+        win.addEventListener('pointerup', onUp);
+        win.addEventListener('pointercancel', onCancel);
+        win.addEventListener('blur', onBlur);
+      });
+
+      cardEl.addEventListener('keydown', event => {
+        if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        const record = records.find(item => item.note.id === cardEl.dataset.boardNote);
+        if (!record || record.error) return;
+        const colIdx = statuses.indexOf(record.properties.status);
+        const nextIdx = colIdx + (event.key === 'ArrowRight' ? 1 : -1);
+        if (nextIdx < 0 || nextIdx >= statuses.length) return;
+        event.preventDefault();
+        container._keyboardInteraction = false;
+        container._lastDropId = record.note.id;
+        container._lastDropStatus = statuses[nextIdx];
+        void patchRecord(record, { status: statuses[nextIdx] }).catch(onError);
+      });
+    }
+  }
 }

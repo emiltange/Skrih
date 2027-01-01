@@ -40,15 +40,13 @@ The current 1.3.0 installer is `release/1.3.0/Skrih-1.3.0-windows-x64-setup.exe`
 
 The 1.3.0 project ZIP (`release/1.3.0/Skrih-1.3.0-project.zip`) includes the full source code, the complete prebuilt web `dist/` bundle and the compiled Windows installer + unpacked executable (`release/Skrih-1.3.0-windows-x64-setup.exe`). It excludes `node_modules`, older release builds, private databases and local test profiles. Extract it before running the installer; see `README.md` for web and container commands.
 
-On a **macOS build machine**, build the requested architecture:
+On a **macOS build machine**, build both Apple Silicon and Intel `.dmg` installers (or pass `--arm64` / `--x64` separately):
 
 ```sh
-npm run desktop:mac -- --arm64
-# or, for Intel:
-npm run desktop:mac -- --x64
+npm run desktop:mac
 ```
 
-macOS builds require a macOS machine/runner; these commands are not proof that a Mac package was built or exercised. Public Mac distribution also needs Developer ID signing, notarization and stapling. No Mac signing credentials or Mac release workflow is included; the Windows updater (Settings → About) covers installed Windows builds only. Windows development builds are unsigned; security warnings are expected. Do not treat them as signed public releases.
+Output: `release/Skrih-<version>-macos-arm64.dmg` and `release/Skrih-<version>-macos-x64.dmg`. `.github/workflows/release.yml` includes a `macos-latest` release job that builds and attaches both `.dmg` installers to each version tag; they publish ad-hoc signed unless optional `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID` secrets are configured. Public Mac distribution requires Developer ID signing, notarization and stapling. The Windows updater (Settings → About) covers installed Windows builds only. Windows development builds are unsigned; security warnings are expected. Do not treat them as signed public releases.
 
 ## Notes, backups and upgrades
 
