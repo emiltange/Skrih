@@ -1,0 +1,785 @@
+/* Skrih 2.0 — Material 3 Expressive Design System, Physics Springs & 5 Color Schemes
+   Loaded last (after skrih-look.css).
+   References:
+   - https://m3.material.io/styles/motion/overview/how-it-works
+   - https://design.google/library/material-design-motion-sharon-harris
+   Default scheme: Skrih Original (Cream Paper / Warm Charcoal + Terracotta Orange)
+   Default motion: Expressive (physics-based springs with critically damped effects) */
+
+/* ============================================================================
+   1. MATERIAL 3 EXPRESSIVE MOTION PHYSICS TOKENS
+============================================================================ */
+:root {
+  --spring-spatial-fast: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-spatial-default: cubic-bezier(0.28, 1.32, 0.56, 1);
+  --spring-spatial-slow: cubic-bezier(0.22, 1.24, 0.45, 1);
+  --spring-drop: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --spring-effects-fast: cubic-bezier(0.2, 0, 0, 1);
+  --spring-effects-default: cubic-bezier(0.2, 0, 0, 1);
+  --spring-effects-slow: cubic-bezier(0.2, 0, 0, 1);
+
+  --dur-spatial-fast: 350ms;
+  --dur-spatial-default: 500ms;
+  --dur-spatial-slow: 650ms;
+  --dur-drop: 320ms;
+  --dur-effects-fast: 150ms;
+  --dur-effects-default: 200ms;
+  --dur-effects-slow: 300ms;
+
+  /* Default M3 tonal container tokens (Skrih Original Light) */
+  --m3-primary-container: #fde4cc;
+  --m3-on-primary-container: #4a2003;
+  --m3-secondary-container: #efe4d5;
+  --m3-on-secondary-container: #2e2418;
+  --m3-tertiary-container: #d9efe1;
+  --m3-on-tertiary-container: #133923;
+}
+
+:root[data-theme="dark"] {
+  --m3-primary-container: #5c3111;
+  --m3-on-primary-container: #ffdfc2;
+  --m3-secondary-container: #38332c;
+  --m3-on-secondary-container: #efe6da;
+  --m3-tertiary-container: #1f4432;
+  --m3-on-tertiary-container: #c5f0d4;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  :root:not([data-motion="standard"]) {
+    --spring-spatial-fast: linear(0, 0.09 4%, 0.34 10%, 0.72 18%, 1.03 27%, 1.15 35%, 1.14 43%, 1.06 53%, 1.0 64%, 0.98 75%, 0.99 87%, 1);
+    --spring-spatial-default: linear(0, 0.07 4%, 0.27 11%, 0.62 20%, 0.93 30%, 1.09 39%, 1.11 47%, 1.05 58%, 1.0 70%, 0.99 83%, 1);
+    --spring-spatial-slow: linear(0, 0.06 4%, 0.24 12%, 0.56 22%, 0.88 33%, 1.06 43%, 1.08 52%, 1.03 64%, 0.99 78%, 1);
+    --spring-drop: linear(0, 0.28 10%, 0.66 24%, 0.92 40%, 1.022 58%, 1.012 74%, 1.002 88%, 1);
+    --spring-effects-fast: linear(0, 0.31 12%, 0.68 28%, 0.90 48%, 0.97 68%, 0.995 85%, 1);
+    --spring-effects-default: linear(0, 0.34 14%, 0.66 30%, 0.88 50%, 0.97 72%, 1);
+    --spring-effects-slow: linear(0, 0.34 12%, 0.69 28%, 0.91 50%, 0.98 74%, 1);
+  }
+}
+
+:root[data-motion="standard"] {
+  --spring-spatial-fast: cubic-bezier(0.2, 0, 0, 1);
+  --spring-spatial-default: cubic-bezier(0.2, 0, 0, 1);
+  --spring-spatial-slow: cubic-bezier(0.2, 0, 0, 1);
+  --spring-drop: cubic-bezier(0.2, 0, 0, 1);
+  --spring-effects-fast: cubic-bezier(0.2, 0, 0, 1);
+  --spring-effects-default: cubic-bezier(0.2, 0, 0, 1);
+  --spring-effects-slow: cubic-bezier(0.2, 0, 0, 1);
+  --dur-spatial-fast: 210ms;
+  --dur-spatial-default: 300ms;
+  --dur-spatial-slow: 400ms;
+  --dur-drop: 230ms;
+}
+
+/* ============================================================================
+   2. OPTIONAL MATERIAL 3 COLOR SCHEMES (Original stays default)
+============================================================================ */
+
+/* ── Google Blue (M3 Baseline) ── */
+:root[data-scheme="blue"] {
+  --black: #1a73e8; --yellow: #1a73e8; --orange: #1a73e8;
+  --on-black: #ffffff; --on-accent: #ffffff;
+  --orange-text: #1558b0;
+  --orange-soft: #d3e3fd;
+  --link: #1558b0;
+  --ink: #1f1f1f; --ink-soft: #1f1f1f; --text-strong: #2c2f34; --text-2: #44474e; --text-3: #5b6069; --text-4: #747775; --muted: #5b6069;
+  --warm: #f0f4f9; --canvas: #f0f4f9; --card: #ffffff; --surface-raised: #ffffff; --surface-subtle: #f6f8fc;
+  --panel: #e9eef6; --surface-sunken: #e9eef6; --hover: #dfe5f0; --highlight: #eef3fd;
+  --line: #d6dce6; --line-soft: #e4e9f2; --line-strong: #b8c2d2;
+  --rail: #f6f8fc; --rail-ink: #575b62; --rail-active: #001d35;
+  --thumb: #ffffff;
+  --focus-ring: 3px solid #1a73e8;
+  --m3-primary-container: #d3e3fd;
+  --m3-on-primary-container: #041e49;
+  --m3-secondary-container: #c2e7ff;
+  --m3-on-secondary-container: #001d35;
+  --m3-tertiary-container: #d7f5dc;
+  --m3-on-tertiary-container: #0c3d1e;
+  --glass-bg: rgb(255 255 255 / .80);
+  --glass-edge: rgb(255 255 255 / .85);
+  --glass-hi: rgb(255 255 255 / .96);
+  --glass-shadow: 0 0 0 1px rgb(15 28 50 / .06), 0 10px 30px rgb(15 28 50 / .14);
+  --panel-shadow: inset 0 1px 0 var(--glass-hi), 0 1px 2px rgb(15 28 50 / .04), 0 8px 24px rgb(15 28 50 / .05);
+}
+:root[data-scheme="blue"][data-theme="dark"] {
+  --black: #8ab4f8; --yellow: #8ab4f8; --orange: #8ab4f8;
+  --on-black: #041e49; --on-accent: #041e49;
+  --orange-text: #a8c7fa;
+  --orange-soft: #0842a0;
+  --link: #a8c7fa;
+  --ink: #e3e3e3; --ink-soft: #e3e3e3; --text-strong: #d5d9e0; --text-2: #c2c7d0; --text-3: #9aa2b0; --text-4: #8d95a3; --muted: #9aa2b0;
+  --warm: #111318; --canvas: #111318; --card: #191c23; --surface-raised: #232732; --surface-subtle: #171a21;
+  --panel: #1f232c; --surface-sunken: #1f232c; --hover: #2a2f3a; --highlight: #1f2533;
+  --line: #303540; --line-soft: #252a34; --line-strong: #495162;
+  --rail: #171a21; --rail-ink: #9aa2b0; --rail-active: #c2e7ff;
+  --thumb: #2d3340;
+  --focus-ring: 3px solid #a8c7fa;
+  --m3-primary-container: #0842a0;
+  --m3-on-primary-container: #d3e3fd;
+  --m3-secondary-container: #004a77;
+  --m3-on-secondary-container: #c2e7ff;
+  --m3-tertiary-container: #0f5223;
+  --m3-on-tertiary-container: #c4eed0;
+  --glass-bg: color-mix(in oklab, #191c23 76%, transparent);
+  --glass-edge: rgb(255 255 255 / .10);
+  --glass-hi: rgb(255 255 255 / .16);
+  --glass-shadow: 0 10px 30px rgb(0 0 0 / .38);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 8px 24px rgb(0 0 0 / .28);
+}
+
+/* ── Sage Meadow ── */
+:root[data-scheme="sage"] {
+  --black: #2e6b4e; --yellow: #2e6b4e; --orange: #2e6b4e;
+  --on-black: #ffffff; --on-accent: #ffffff;
+  --orange-text: #22543c;
+  --orange-soft: #c7eed5;
+  --link: #22543c;
+  --ink: #18201a; --ink-soft: #18201a; --text-strong: #27332a; --text-2: #3d4e42; --text-3: #516255; --text-4: #6c7c70; --muted: #516255;
+  --warm: #eff4ef; --canvas: #eff4ef; --card: #fcfffc; --surface-raised: #fcfffc; --surface-subtle: #f5f9f5;
+  --panel: #e4ebe5; --surface-sunken: #e4ebe5; --hover: #dae3db; --highlight: #eef7f0;
+  --line: #ced8d0; --line-soft: #dfe7e0; --line-strong: #b0beb3;
+  --rail: #f5f9f5; --rail-ink: #4f5f53; --rail-active: #182b1e;
+  --thumb: #fcfffc;
+  --focus-ring: 3px solid #2e6b4e;
+  --m3-primary-container: #c7eed5;
+  --m3-on-primary-container: #0b331f;
+  --m3-secondary-container: #d8e7dc;
+  --m3-on-secondary-container: #182b1e;
+  --m3-tertiary-container: #ece5c8;
+  --m3-on-tertiary-container: #382f09;
+  --glass-bg: rgb(252 255 252 / .80);
+  --glass-edge: rgb(255 255 255 / .84);
+  --glass-hi: rgb(255 255 255 / .95);
+  --glass-shadow: 0 0 0 1px rgb(20 40 26 / .06), 0 10px 30px rgb(20 40 26 / .14);
+  --panel-shadow: inset 0 1px 0 var(--glass-hi), 0 1px 2px rgb(20 40 26 / .04), 0 8px 24px rgb(20 40 26 / .05);
+}
+:root[data-scheme="sage"][data-theme="dark"] {
+  --black: #84c9a2; --yellow: #84c9a2; --orange: #84c9a2;
+  --on-black: #082919; --on-accent: #082919;
+  --orange-text: #9ad5b3;
+  --orange-soft: #1e5237;
+  --link: #9ad5b3;
+  --ink: #e4ede6; --ink-soft: #e4ede6; --text-strong: #d4e0d6; --text-2: #bfd0c3; --text-3: #96aa9b; --text-4: #879b8c; --muted: #96aa9b;
+  --warm: #111612; --canvas: #111612; --card: #18201a; --surface-raised: #222d25; --surface-subtle: #161d18;
+  --panel: #1e2720; --surface-sunken: #1e2720; --hover: #28332b; --highlight: #1d2820;
+  --line: #2c3830; --line-soft: #222c25; --line-strong: #46574b;
+  --rail: #161d18; --rail-ink: #96aa9b; --rail-active: #c7eed5;
+  --thumb: #2b382e;
+  --focus-ring: 3px solid #9ad5b3;
+  --m3-primary-container: #1e5237;
+  --m3-on-primary-container: #c7eed5;
+  --m3-secondary-container: #2b3f31;
+  --m3-on-secondary-container: #d8e7dc;
+  --m3-tertiary-container: #473f20;
+  --m3-on-tertiary-container: #f0e4b4;
+  --glass-bg: color-mix(in oklab, #18201a 76%, transparent);
+  --glass-edge: rgb(255 255 255 / .10);
+  --glass-hi: rgb(255 255 255 / .16);
+  --glass-shadow: 0 10px 30px rgb(0 0 0 / .38);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 8px 24px rgb(0 0 0 / .28);
+}
+
+/* ── Dusk Lavender (M3 Expressive Showcase) ── */
+:root[data-scheme="lavender"] {
+  --black: #6750a4; --yellow: #6750a4; --orange: #6750a4;
+  --on-black: #ffffff; --on-accent: #ffffff;
+  --orange-text: #4f378b;
+  --orange-soft: #eaddff;
+  --link: #4f378b;
+  --ink: #1d1b20; --ink-soft: #1d1b20; --text-strong: #2d2933; --text-2: #46424d; --text-3: #5b5663; --text-4: #79747e; --muted: #5b5663;
+  --warm: #f4f0f8; --canvas: #f4f0f8; --card: #fefbff; --surface-raised: #fefbff; --surface-subtle: #f9f6fc;
+  --panel: #ece6f3; --surface-sunken: #ece6f3; --hover: #e3dceb; --highlight: #f5f0fd;
+  --line: #d9d1e3; --line-soft: #e8e2f0; --line-strong: #beb3cc;
+  --rail: #f9f6fc; --rail-ink: #5b5663; --rail-active: #1d192b;
+  --thumb: #fefbff;
+  --focus-ring: 3px solid #6750a4;
+  --m3-primary-container: #eaddff;
+  --m3-on-primary-container: #21005d;
+  --m3-secondary-container: #e8def8;
+  --m3-on-secondary-container: #1d192b;
+  --m3-tertiary-container: #ffd8e4;
+  --m3-on-tertiary-container: #31111d;
+  --glass-bg: rgb(254 251 255 / .80);
+  --glass-edge: rgb(255 255 255 / .84);
+  --glass-hi: rgb(255 255 255 / .96);
+  --glass-shadow: 0 0 0 1px rgb(40 20 70 / .06), 0 10px 30px rgb(40 20 70 / .14);
+  --panel-shadow: inset 0 1px 0 var(--glass-hi), 0 1px 2px rgb(40 20 70 / .04), 0 8px 24px rgb(40 20 70 / .05);
+}
+:root[data-scheme="lavender"][data-theme="dark"] {
+  --black: #d0bcff; --yellow: #d0bcff; --orange: #d0bcff;
+  --on-black: #240f52; --on-accent: #240f52;
+  --orange-text: #d0bcff;
+  --orange-soft: #4f378b;
+  --link: #d0bcff;
+  --ink: #e6e0e9; --ink-soft: #e6e0e9; --text-strong: #d8d1de; --text-2: #c5bdd0; --text-3: #a69eb2; --text-4: #92899f; --muted: #a69eb2;
+  --warm: #141218; --canvas: #141218; --card: #1d1b24; --surface-raised: #282431; --surface-subtle: #19171f;
+  --panel: #221f29; --surface-sunken: #221f29; --hover: #2d2935; --highlight: #241f2f;
+  --line: #36303f; --line-soft: #2a2533; --line-strong: #51495d;
+  --rail: #19171f; --rail-ink: #a69eb2; --rail-active: #eaddff;
+  --thumb: #312c3c;
+  --focus-ring: 3px solid #d0bcff;
+  --m3-primary-container: #4f378b;
+  --m3-on-primary-container: #eaddff;
+  --m3-secondary-container: #4a4458;
+  --m3-on-secondary-container: #e8def8;
+  --m3-tertiary-container: #633b48;
+  --m3-on-tertiary-container: #ffd8e4;
+  --glass-bg: color-mix(in oklab, #1d1b24 76%, transparent);
+  --glass-edge: rgb(255 255 255 / .10);
+  --glass-hi: rgb(255 255 255 / .16);
+  --glass-shadow: 0 10px 30px rgb(0 0 0 / .38);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 8px 24px rgb(0 0 0 / .28);
+}
+
+/* ── Nordic Ink ── */
+:root[data-scheme="nordic"] {
+  --black: #324a5e; --yellow: #324a5e; --orange: #324a5e;
+  --on-black: #ffffff; --on-accent: #ffffff;
+  --orange-text: #24384a;
+  --orange-soft: #d3e3f0;
+  --link: #24384a;
+  --ink: #181c20; --ink-soft: #181c20; --text-strong: #272d34; --text-2: #3f4750; --text-3: #525b66; --text-4: #6c7682; --muted: #525b66;
+  --warm: #f0f2f4; --canvas: #f0f2f4; --card: #ffffff; --surface-raised: #ffffff; --surface-subtle: #f6f7f9;
+  --panel: #e5e8ec; --surface-sunken: #e5e8ec; --hover: #dbe0e5; --highlight: #eef3f7;
+  --line: #cfd6de; --line-soft: #e1e6ec; --line-strong: #b2bcc7;
+  --rail: #f6f7f9; --rail-ink: #525b66; --rail-active: #1b2733;
+  --thumb: #ffffff;
+  --focus-ring: 3px solid #324a5e;
+  --m3-primary-container: #d3e3f0;
+  --m3-on-primary-container: #0c2133;
+  --m3-secondary-container: #dce3ea;
+  --m3-on-secondary-container: #1b2733;
+  --m3-tertiary-container: #e3eceb;
+  --m3-on-tertiary-container: #18302e;
+  --glass-bg: rgb(255 255 255 / .80);
+  --glass-edge: rgb(255 255 255 / .85);
+  --glass-hi: rgb(255 255 255 / .96);
+  --glass-shadow: 0 0 0 1px rgb(20 28 38 / .06), 0 10px 30px rgb(20 28 38 / .14);
+  --panel-shadow: inset 0 1px 0 var(--glass-hi), 0 1px 2px rgb(20 28 38 / .04), 0 8px 24px rgb(20 28 38 / .05);
+}
+:root[data-scheme="nordic"][data-theme="dark"] {
+  --black: #9bbcd6; --yellow: #9bbcd6; --orange: #9bbcd6;
+  --on-black: #0d2233; --on-accent: #0d2233;
+  --orange-text: #b2cbdf;
+  --orange-soft: #243d52;
+  --link: #b2cbdf;
+  --ink: #e6eaee; --ink-soft: #e6eaee; --text-strong: #d6dce2; --text-2: #c2cad3; --text-3: #99a5b3; --text-4: #8a96a3; --muted: #99a5b3;
+  --warm: #111418; --canvas: #111418; --card: #191d23; --surface-raised: #242a32; --surface-subtle: #171b20;
+  --panel: #1f242b; --surface-sunken: #1f242b; --hover: #293039; --highlight: #1f262e;
+  --line: #2f3741; --line-soft: #242b33; --line-strong: #485362;
+  --rail: #171b20; --rail-ink: #99a5b3; --rail-active: #d3e3f0;
+  --thumb: #2c353f;
+  --focus-ring: 3px solid #b2cbdf;
+  --m3-primary-container: #243d52;
+  --m3-on-primary-container: #d3e3f0;
+  --m3-secondary-container: #2c353f;
+  --m3-on-secondary-container: #dce3ea;
+  --m3-tertiary-container: #243c3b;
+  --m3-on-tertiary-container: #cfe5e3;
+  --glass-bg: color-mix(in oklab, #191d23 76%, transparent);
+  --glass-edge: rgb(255 255 255 / .10);
+  --glass-hi: rgb(255 255 255 / .16);
+  --glass-shadow: 0 10px 30px rgb(0 0 0 / .38);
+  --panel-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 8px 24px rgb(0 0 0 / .28);
+}
+
+/* Smooth scheme/theme crossfade (critically damped effects spring, zero flicker) */
+body {
+  transition: background-color var(--dur-effects-slow) var(--spring-effects-slow),
+              color var(--dur-effects-default) var(--spring-effects-default);
+}
+
+/* ============================================================================
+   3. M3 EXPRESSIVE NAVIGATION RAIL, SIDEBAR & CONTROLS
+============================================================================ */
+.app-rail .fb-icon-btn {
+  border-radius: var(--radius-pill);
+  transition:
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    border-radius var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+.app-rail .fb-icon-btn[aria-current="page"] {
+  background: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+}
+.app-rail .fb-icon-btn:active {
+  transform: scale(0.92);
+  border-radius: 12px;
+}
+
+.search-box {
+  border-radius: var(--radius-pill);
+  padding-inline: 11px;
+}
+:is(.tree-note, .tree-all, .tree-folder summary, .sidebar-action, .sidebar-workspace-switcher) {
+  border-radius: var(--radius-pill);
+  transition:
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+:is(.tree-note.is-selected, .sidebar-action.is-active) {
+  background: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+}
+:is(.tree-note, .sidebar-action):active { transform: scale(0.97); }
+
+/* M3 Pill Buttons & Morphing Press Feedback */
+:is(.fb-btn, .fb-chip, .collection-new) {
+  border-radius: var(--radius-pill);
+  transition:
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    border-radius var(--dur-spatial-fast) var(--spring-spatial-fast),
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+:is(.fb-btn, .fb-chip, .collection-new):active:not(:disabled, [aria-disabled="true"]) {
+  transform: scale(0.95);
+  border-radius: 12px;
+}
+.fb-chip[aria-pressed="true"] {
+  background: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+  border-color: transparent;
+}
+
+/* M3 Connected Button Groups */
+:is(.view-switch, .topbar-views-tabs) {
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 2px;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+}
+:is(.view-switch button, .collection-nav-item) {
+  border-radius: 8px;
+  transition:
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast),
+    border-radius var(--dur-spatial-fast) var(--spring-spatial-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+:is(.view-switch button:first-child, .collection-nav-item:first-child) {
+  border-top-left-radius: var(--radius-pill);
+  border-bottom-left-radius: var(--radius-pill);
+}
+:is(.view-switch button:last-child, .collection-nav-item:last-child) {
+  border-top-right-radius: var(--radius-pill);
+  border-bottom-right-radius: var(--radius-pill);
+}
+:is(.view-switch button[aria-pressed="true"], .collection-nav-item[aria-current="page"]) {
+  border-radius: var(--radius-pill);
+  background: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+  box-shadow: none;
+}
+:is(.view-switch button, .collection-nav-item):active { transform: scale(0.94); }
+.view-switch.view-switch--icons button[aria-pressed="true"] {
+  background: var(--m3-secondary-container);
+  color: var(--m3-on-secondary-container);
+  box-shadow: none;
+}
+
+/* Dialogs, Popovers & Announcements with M3 Expressive Springs */
+.fb-dialog {
+  transition:
+    opacity var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    overlay var(--dur-effects-fast) allow-discrete,
+    display var(--dur-effects-fast) allow-discrete;
+}
+.fb-dialog[open] {
+  transition:
+    opacity var(--dur-effects-default) var(--spring-effects-default),
+    transform var(--dur-spatial-default) var(--spring-spatial-default),
+    overlay var(--dur-effects-default) allow-discrete,
+    display var(--dur-effects-default) allow-discrete;
+}
+.fb-popover {
+  transition:
+    opacity var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    overlay var(--dur-effects-fast) allow-discrete,
+    display var(--dur-effects-fast) allow-discrete;
+}
+.announcement {
+  transition:
+    opacity var(--dur-effects-default) var(--spring-effects-default),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+
+/* ============================================================================
+   4. SETTINGS: COLOR SCHEME & MOTION PICKERS
+============================================================================ */
+.settings-schemes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.scheme-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--text-2);
+  font-size: .625rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+.scheme-choice:active { transform: scale(0.94); }
+.scheme-choice[aria-pressed="true"] {
+  border-color: var(--orange);
+  background: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+  font-weight: 700;
+}
+.scheme-swatch {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border-radius: 50%;
+  border: 1px solid rgb(0 0 0 / .16);
+}
+@media (hover: hover) and (pointer: fine) {
+  .scheme-choice:not([aria-pressed="true"]):hover {
+    border-color: var(--line-strong);
+    background: var(--hover);
+    color: var(--ink);
+  }
+}
+
+/* ============================================================================
+   5. WRITING VIEW (Modern Write & Tonal Surfaces)
+============================================================================ */
+.modern-write-block[data-type="callout"] .modern-write-block-content {
+  border-left: 4px solid var(--orange);
+  border-radius: 6px var(--radius-card) var(--radius-card) 6px;
+  background: color-mix(in oklab, var(--m3-primary-container) 50%, var(--card));
+  color: var(--ink);
+}
+.modern-write-checkbox {
+  border-radius: 6px;
+  transition: transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+.modern-write-checkbox:checked { transform: scale(1.08); }
+.modern-write-menu {
+  border-radius: var(--radius-card);
+  transform-origin: top left;
+  animation: m3-menu-in var(--dur-spatial-fast) var(--spring-spatial-fast) both,
+             m3-fade-in var(--dur-effects-fast) var(--spring-effects-fast) both;
+}
+.modern-write-menu-item {
+  border-radius: var(--radius-pill);
+  transition:
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+.modern-write-menu-item[aria-selected="true"],
+.modern-write-menu-item:hover {
+  background: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+}
+.modern-write-pane button:active:not(:disabled) {
+  transform: scale(0.95);
+  transition-timing-function: var(--spring-spatial-fast);
+}
+@keyframes m3-menu-in {
+  from { transform: scale(0.92) translateY(-4px); }
+  to { transform: none; }
+}
+@keyframes m3-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ============================================================================
+   6. CANVAS STUDIO (Tonal Panels, Floating Dock & Shape-Morphing Tiles)
+============================================================================ */
+.canvas-pane,
+.canvas-board-wrap {
+  border-radius: 20px;
+}
+.canvas-palette-item,
+.canvas-more-shapes-btn,
+.canvas-shape-tile {
+  border-radius: 12px;
+  transition:
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    border-radius var(--dur-spatial-fast) var(--spring-spatial-fast),
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+.canvas-palette-item:active,
+.canvas-more-shapes-btn:active,
+.canvas-shape-tile:active {
+  transform: scale(0.93);
+  border-radius: 16px;
+}
+.canvas-dock {
+  border-radius: var(--radius-pill);
+  padding: 5px 9px;
+}
+.canvas-dock-btn {
+  transition:
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+.canvas-dock-btn:active { transform: scale(0.92); }
+.canvas-dock-btn--accent {
+  background: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+}
+.canvas-shapes-popover,
+.canvas-ctx-menu {
+  border-radius: 18px;
+  animation: m3-menu-in var(--dur-spatial-fast) var(--spring-spatial-fast) both,
+             m3-fade-in var(--dur-effects-fast) var(--spring-effects-fast) both;
+}
+
+/* ============================================================================
+   7. TASK VIEWS (M3 Expressive Kanban + Tactile Pointer Drag & Drop)
+============================================================================ */
+.collection-column {
+  min-height: 180px;
+  border-radius: 20px;
+  border: 1.5px solid color-mix(in oklab, var(--collection-new-border) 55%, transparent);
+  transition:
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    box-shadow var(--dur-effects-fast) var(--spring-effects-fast);
+}
+.collection-column-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 54px;
+}
+.collection-column.is-drop-target {
+  border-color: var(--collection-tone-dot, var(--orange));
+  background: color-mix(in oklab, var(--collection-tone-fill) 62%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--collection-tone-dot, var(--orange)) 28%, transparent);
+}
+.collection-status-pill {
+  transition: transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+.collection-column.is-drop-target .collection-status-pill { transform: scale(1.06); }
+.collection-status-pill.is-badge-pop {
+  animation: m3-badge-pop var(--dur-spatial-fast) var(--spring-spatial-fast) both;
+}
+@keyframes m3-badge-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.13); }
+  100% { transform: scale(1); }
+}
+
+.collection-card {
+  position: relative;
+  border-radius: 14px;
+  transition:
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    box-shadow var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+.collection-card[data-board-note] {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.collection-card[data-board-note]:active { cursor: grabbing; }
+.collection-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.collection-card-top .collection-note-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.collection-card-grip {
+  width: 12px;
+  height: 16px;
+  flex: 0 0 12px;
+  margin-top: 4px;
+  color: var(--text-4);
+  opacity: .55;
+  pointer-events: none;
+  transition: opacity var(--dur-effects-fast) var(--spring-effects-fast),
+              color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+body.is-dragging-task {
+  cursor: grabbing !important;
+  user-select: none;
+}
+body.is-dragging-task .collection-card[data-board-note] { cursor: grabbing; }
+@media (hover: hover) and (pointer: fine) {
+  body:not(.is-dragging-task) .collection-card[data-board-note]:hover .collection-card-grip {
+    opacity: .95;
+    color: var(--orange-text);
+  }
+}
+
+.collection-drop-placeholder {
+  border: 2px dashed var(--collection-tone-dot, var(--orange));
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--collection-tone-fill) 48%, transparent);
+  box-sizing: border-box;
+  pointer-events: none;
+  transition: opacity var(--dur-effects-fast) var(--spring-effects-fast);
+  animation: m3-placeholder-in var(--dur-spatial-fast) var(--spring-spatial-fast) both;
+}
+.collection-drop-placeholder.is-fading { opacity: 0; }
+@keyframes m3-placeholder-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.task-drag-overlay {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1200;
+  pointer-events: none;
+  margin: 0;
+  will-change: transform;
+}
+.task-drag-overlay.is-settling {
+  transition: transform var(--dur-drop) var(--spring-drop);
+}
+.task-drag-tilt {
+  transform-origin: center center;
+  transform: rotate(0deg);
+  will-change: transform;
+}
+.task-drag-tilt.is-settling {
+  transition: transform var(--dur-drop) var(--spring-drop);
+}
+.task-drag-card {
+  --drag-scale: 1.035;
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-lift);
+  padding: 10px 12px;
+  transform-origin: center center;
+  transform: scale(1);
+  transition:
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    border-radius var(--dur-spatial-fast) var(--spring-spatial-fast),
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    box-shadow var(--dur-effects-fast) var(--spring-effects-fast);
+}
+:root[data-motion="standard"] .task-drag-card { --drag-scale: 1.015; }
+.task-drag-card.is-lifted {
+  border-radius: 20px;
+  border-color: var(--orange);
+  box-shadow: 0 18px 42px rgb(0 0 0 / .24), 0 0 0 2px color-mix(in oklab, var(--orange) 48%, transparent);
+  transform: scale(var(--drag-scale));
+}
+.task-drag-card.is-settling {
+  border-radius: 14px;
+  border-color: var(--line);
+  box-shadow: var(--shadow-lift);
+  transform: scale(1);
+  transition:
+    transform var(--dur-drop) var(--spring-drop),
+    border-radius var(--dur-drop) var(--spring-drop),
+    border-color var(--dur-effects-default) var(--spring-effects-default),
+    box-shadow var(--dur-effects-default) var(--spring-effects-default);
+}
+.task-drag-card .collection-card-controls {
+  display: flex;
+  max-height: 40px;
+  margin-top: 7px;
+  opacity: .85;
+  pointer-events: none;
+}
+.task-drag-dest {
+  position: absolute;
+  top: -11px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: .625rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgb(0 0 0 / .16);
+  background: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-effects-fast) var(--spring-effects-fast),
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+.task-drag-dest[data-tone="doing"] { background: var(--blue-soft); color: var(--blue-text); }
+.task-drag-dest[data-tone="review"] { background: var(--amber-soft); color: var(--amber-text); }
+.task-drag-dest[data-tone="done"] { background: var(--green-soft); color: var(--green-text); }
+.task-drag-dest[data-tone="cancel"] { background: var(--red-soft); color: var(--red-text); }
+.task-drag-card.is-settling .task-drag-dest {
+  opacity: 0;
+  transform: translateY(4px) scale(0.88);
+}
+
+.collection-card.is-settled-kiss {
+  animation: m3-settled-kiss 420ms var(--spring-effects-slow) both;
+}
+@keyframes m3-settled-kiss {
+  0% {
+    border-color: var(--collection-tone-dot, var(--orange));
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--collection-tone-dot, var(--orange)) 42%, transparent), var(--shadow-lift);
+  }
+  100% {
+    border-color: color-mix(in srgb, var(--line) 60%, transparent);
+    box-shadow: 0 1px 3px rgb(23 24 21 / 4%);
+  }
+}
+
+/* ============================================================================
+   8. REDUCED MOTION & FORCED COLORS
+============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .modern-write-menu,
+  .canvas-shapes-popover,
+  .canvas-ctx-menu,
+  .collection-drop-placeholder,
+  .collection-card.is-settled-kiss,
+  .collection-status-pill.is-badge-pop {
+    animation: none !important;
+  }
+  .task-drag-card.is-lifted,
+  .task-drag-tilt,
+  .collection-column.is-drop-target .collection-status-pill,
+  :is(.fb-btn, .fb-chip, .collection-new, .scheme-choice, .app-rail .fb-icon-btn):active {
+    transform: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .scheme-choice,
+  .collection-drop-placeholder,
+  .task-drag-card,
+  .task-drag-dest {
+    border: 1px solid ButtonText;
+  }
+}

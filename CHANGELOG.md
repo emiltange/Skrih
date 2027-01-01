@@ -1,5 +1,13 @@
 # Changelog
 
+## Skrih 2.0.0
+
+- **Material 3 Expressive design & physics motion:** adopted Google Material 3 Expressive physics-based spatial springs (`linear()` with `cubic-bezier` fallbacks) and critically damped effects transitions across Writing, Canvas, Task views, and workspace chrome, with an **Expressive / Standard** motion selector in **Settings → General** (respecting `prefers-reduced-motion`).
+- **Color schemes (Original default):** added 5 Light & Dark Material 3 tonal palettes (**Original**, **Google Blue**, **Sage Meadow**, **Dusk Lavender**, **Nordic Ink**) under **Settings → General**, keeping Skrih's Cream Paper & Warm Charcoal **Original** scheme as default.
+- **Tactile Kanban drag-and-drop:** replaced native HTML5 board drag with window-level pointer dragging featuring lift scale & corner-radius morph, velocity tilt, floating destination pill, interruptible WAAPI FLIP sibling reflow, weighted drop settle, `Escape` cancel, and `Alt + Arrow` keyboard moves.
+- **Debounced save status & animated success badge:** waits 1.8s after typing stops (or confirms immediately on `Ctrl+S` / clicking the toolbar save button) before showing *Saved locally & to folder*, paired with the one-shot animated scalloped checkmark badge.
+- **macOS release installers:** added a `macos-latest` GitHub Actions release job building Apple Silicon (`arm64`) and Intel (`x64`) `.dmg` installers (`Skrih-2.0.0-macos-arm64.dmg` and `Skrih-2.0.0-macos-x64.dmg`), with optional Apple Developer signing & notarization via repository secrets.
+
 ## Skrih 1.9.0
 
 - **Dedicated Canvases in `.canvases/*.png`:** Canvases now live in their own left-rail section with a visual Canvas Gallery and full-width Canvas Studio (reclaiming sidebar width). Each board saves atomically as a `.png` inside a hidden `.canvases/` folder (separate from `.images/` and regular notes) with its editable vector scene embedded in a PNG `iTXt` chunk—embed any board in Markdown as `![Title](.canvases/name.png)` or via `/canvas`, and click **Edit in Canvases ↗** to update it live.
