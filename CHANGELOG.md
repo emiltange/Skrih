@@ -1,5 +1,11 @@
 # Changelog
 
+## Skrih 2.0.1
+
+- **Silky Canvas Studio motion:** continuous 1:1 card/shape drag and resize with spring-settle to the 20px grid on drop, `rAF`-coalesced pan/edge updates, in-place selection and inspector patching, GPU-composited `translate3d` camera transitions for zoom/fit, spawn spring animations, and self-echo suppression on save.
+- **Draw.io-inspired Canvas Studio tools:** top quick-action toolbar (panel toggle, zoom presets, undo/redo, delete, bring to front / send to back, fill & stroke color pickers, drop shadow toggle, connector style & routing defaults, quick insert, 5×5 table grid picker, freehand sketch mode, and horizontal/vertical/grid auto-layout), plus left-sidebar shape search, persistent Scratchpad (`Drag elements here` + pin selected), collapsible `General` / `Misc` / `Advanced` shape libraries, inline-editable tables, and PNG export support for all new shapes, tables, and freehand strokes.
+- **UI polish fixes:** clipped Canvas gallery preview frames with clean divider borders so thumbnails never bleed behind card text, and left-aligned checkboxes in the Task dialog's *Reference Markdown pages (optional)* list.
+
 ## Skrih 2.0.0
 
 - **Material 3 Expressive design & physics motion:** adopted Google Material 3 Expressive physics-based spatial springs (`linear()` with `cubic-bezier` fallbacks) and critically damped effects transitions across Writing, Canvas, Task views, and workspace chrome, with an **Expressive / Standard** motion selector in **Settings → General** (respecting `prefers-reduced-motion`).

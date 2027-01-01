@@ -1414,11 +1414,11 @@ function renderCanvasFeatureView() {
         return `<article class="canvas-gallery-card">
           <button type="button" class="canvas-gallery-thumb" data-open-canvas-id="${html(c.id)}" aria-label="Open ${html(c.title)}"><img src="${html(c.data)}" alt="${html(c.title)}" loading="lazy" /></button>
           <div class="canvas-gallery-meta">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-              <strong style="font-size:.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${html(c.title)}</strong>
+            <div class="canvas-gallery-title-row">
+              <strong class="canvas-gallery-title">${html(c.title)}</strong>
               <span class="fb-pill">${embedCount} ${embedCount === 1 ? 'embed' : 'embeds'}</span>
             </div>
-            <small class="fb-meta" style="font-family:ui-monospace,monospace;">${html(c.path)}</small>
+            <small class="canvas-gallery-path">${html(c.path)}</small>
             <div class="canvas-gallery-actions">
               <button type="button" class="fb-btn fb-btn--secondary" data-open-canvas-id="${html(c.id)}">Open Studio</button>
               <button type="button" class="fb-btn fb-btn--text" data-copy-canvas-ref="${html(mdRef)}">Copy PNG link</button>
@@ -1534,9 +1534,9 @@ function taskDialog(existing = null, defaults = {}) {
       </div>
       <label class="fb-field">Tags (comma separated)<input name="tags" value="${html((task.tags || []).join(', '))}" placeholder="e.g. session, boss, map" ${readonly() ? 'disabled' : ''} /></label>
       <label class="fb-field">Notes<textarea name="notes" rows="3" placeholder="Optional task details…" ${readonly() ? 'disabled' : ''}>${html(task.notes || '')}</textarea></label>
-      <fieldset class="fb-field" style="border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px;max-height:150px;overflow-y:auto;">
+      <fieldset class="task-ref-fieldset">
         <legend class="fb-eyebrow">Reference Markdown pages (optional)</legend>
-        ${allNotes.length ? allNotes.map(n => `<label style="display:flex;align-items:center;gap:6px;padding:3px 0;font-size:.75rem;cursor:pointer;"><input type="checkbox" name="linkedNoteId" value="${html(n.id)}" ${linkedSet.has(n.id) ? 'checked' : ''} ${readonly() ? 'disabled' : ''} /><span>${html(n.folder ? `${n.folder} / ${n.title}` : n.title)}</span></label>`).join('') : '<span class="fb-meta">No Markdown pages in this vault yet.</span>'}
+        ${allNotes.length ? allNotes.map(n => `<label class="task-ref-item"><input type="checkbox" name="linkedNoteId" value="${html(n.id)}" ${linkedSet.has(n.id) ? 'checked' : ''} ${readonly() ? 'disabled' : ''} /><span>${html(n.folder ? `${n.folder} / ${n.title}` : n.title)}</span></label>`).join('') : '<span class="fb-meta">No Markdown pages in this vault yet.</span>'}
       </fieldset>
       <div class="form-actions">
         ${existing && !readonly() ? '<button type="button" class="fb-btn fb-btn--text" id="delete-standalone-task">Delete task</button>' : ''}
@@ -2128,12 +2128,14 @@ function setTheme(preference) {
   syncAppearance();
   renderPreview();
   canvasEditor?.update({ notes: visibleNotes(), readOnly: readonly() });
+  dedicatedCanvasEditor?.update({ notes: visibleNotes(), readOnly: readonly() });
 }
 function setColorScheme(scheme) {
   storageSet(APPEARANCE_STORAGE.scheme, normalizeColorScheme(scheme));
   syncAppearance();
   renderPreview();
   canvasEditor?.update({ notes: visibleNotes(), readOnly: readonly() });
+  dedicatedCanvasEditor?.update({ notes: visibleNotes(), readOnly: readonly() });
 }
 function setMotionMode(motion) {
   storageSet(APPEARANCE_STORAGE.motion, normalizeMotion(motion));

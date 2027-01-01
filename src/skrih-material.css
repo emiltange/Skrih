@@ -511,6 +511,70 @@ body {
 .canvas-board-wrap {
   border-radius: 20px;
 }
+.canvas-viewport.is-panning .canvas-world,
+.canvas-viewport.is-animating-camera .canvas-world {
+  will-change: transform;
+}
+.canvas-node {
+  transition:
+    box-shadow var(--dur-effects-fast) var(--spring-effects-fast),
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    background-color var(--dur-effects-default) var(--spring-effects-default),
+    border-radius var(--dur-spatial-default) var(--spring-spatial-default),
+    transform var(--dur-drop) var(--spring-drop),
+    filter var(--dur-effects-fast) var(--spring-effects-fast);
+}
+.canvas-node.is-selected {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--orange) 28%, transparent), var(--shadow-float) !important;
+}
+.canvas-node.is-dragging {
+  cursor: grabbing;
+  z-index: 35 !important;
+  transform: scale(1.022);
+  box-shadow: 0 18px 40px rgb(0 0 0 / .18), 0 0 0 2px color-mix(in oklab, var(--orange) 42%, transparent) !important;
+  will-change: left, top, transform;
+  transition:
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+    box-shadow var(--dur-effects-fast) var(--spring-effects-fast),
+    border-color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+:root[data-motion="standard"] .canvas-node.is-dragging { transform: scale(1.01); }
+.canvas-node.is-shape-node.is-dragging {
+  box-shadow: none !important;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / .22));
+}
+.canvas-node.is-spawning {
+  animation: m3-canvas-node-pop var(--dur-spatial-default) var(--spring-spatial-default) both;
+}
+@keyframes m3-canvas-node-pop {
+  from { opacity: 0; transform: scale(0.76); }
+  to { opacity: 1; transform: scale(1); }
+}
+.canvas-insp-swatch {
+  transition: transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+              border-color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+.canvas-insp-swatch:active { transform: scale(0.88); }
+.canvas-insp-swatch.is-active { transform: scale(1.1); }
+.canvas-insp-seg button {
+  transition: transform var(--dur-spatial-fast) var(--spring-spatial-fast),
+              background-color var(--dur-effects-fast) var(--spring-effects-fast),
+              border-color var(--dur-effects-fast) var(--spring-effects-fast),
+              color var(--dur-effects-fast) var(--spring-effects-fast);
+}
+.canvas-insp-seg button:active { transform: scale(0.94); }
+.canvas-tool-btn {
+  transition:
+    background-color var(--dur-effects-fast) var(--spring-effects-fast),
+    color var(--dur-effects-fast) var(--spring-effects-fast),
+    border-color var(--dur-effects-fast) var(--spring-effects-fast),
+    transform var(--dur-spatial-fast) var(--spring-spatial-fast);
+}
+.canvas-tool-btn:active:not(:disabled) { transform: scale(0.91); }
+.canvas-toolbar-popover {
+  animation: m3-menu-in var(--dur-spatial-fast) var(--spring-spatial-fast) both,
+             m3-fade-in var(--dur-effects-fast) var(--spring-effects-fast) both;
+}
 .canvas-palette-item,
 .canvas-more-shapes-btn,
 .canvas-shape-tile {
@@ -762,12 +826,19 @@ body.is-dragging-task .collection-card[data-board-note] { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) {
   .modern-write-menu,
   .canvas-shapes-popover,
+  .canvas-toolbar-popover,
   .canvas-ctx-menu,
+  .canvas-node.is-spawning,
   .collection-drop-placeholder,
   .collection-card.is-settled-kiss,
   .collection-status-pill.is-badge-pop {
     animation: none !important;
   }
+  .canvas-node.is-dragging,
+  .canvas-tool-btn:active,
+  .canvas-insp-swatch:active,
+  .canvas-insp-swatch.is-active,
+  .canvas-insp-seg button:active,
   .task-drag-card.is-lifted,
   .task-drag-tilt,
   .collection-column.is-drop-target .collection-status-pill,

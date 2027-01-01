@@ -10,7 +10,9 @@ import {
   buildEdgeGeometry,
   rectsOverlap,
   CANVAS_SHAPES,
+  CANVAS_SHAPE_LIBRARIES,
   SNAP_PORTS,
+  autoLayoutNodes,
 } from '../src/canvas-model.js';
 import { withProperties, readProperties } from '../src/collections.js';
 import { buildGraph } from '../src/graph.js';
@@ -141,4 +143,75 @@ test('catalog constants expose 20 Draw.io shapes, 16 snap ports (including top/b
   assert.ok(SNAP_PORTS.some(p => p.side === 'bottom' && p.t === 0.5));
   assert.equal(rectsOverlap({ x: 0, y: 0, w: 100, h: 100 }, { x: 80, y: 80, w: 50, h: 50 }), true);
   assert.equal(rectsOverlap({ x: 0, y: 0, w: 100, h: 100 }, { x: 120, y: 0, w: 50, h: 50 }), false);
+});
+
+test('CANVAS_SHAPE_LIBRARIES exposes General, Misc, and Advanced draw.io libraries with unique IDs', () => {
+  assert.deepEqual(CANVAS_SHAPE_LIBRARIES.map(l => l.id), ['general', 'misc', 'advanced']);
+  const seen = new Set();
+  for (const lib of CANVAS_SHAPE_LIBRARIES) {
+    assert.ok(lib.items.length >= 10, `${lib.id} should contain draw.io shapes`);
+    for (const item of lib.items) {
+      assert.ok(!seen.has(item.id), `duplicate library shape id: ${item.id}`);
+      seen.add(item.id);
+      assert.ok(item.label && item.svg, `shape ${item.id} must have label and svg`);
+    }
+  }
+});
+
+test('sanitizeNode preserves fill, stroke, shadow, zIndex, table, and freehand points cleanly', () => {
+  const data = {
+    version: 1,
+    viewport: { panX: 0, panY: 0, zoom: 1 },
+    nodes: [
+      {
+        id: 't1', type: 'shape-table-header', x: 40, y: 40, w: 280, h: 120, title: 'Table', badge: '', color: 'blue', body: '', linkedPageId: '', parentGroupId: '',
+        fill: '#ffffff', stroke: 'none', shadow: true, zIndex: 4,
+        table: { rows: 2, cols: 2, headerRow: true, cells: [['A', 'B'], ['1', '2']] },
+      },
+      {
+        id: 'f1', type: 'shape-freehand', x: 100, y: 100, w: 80, h: 40, title: 'Sketch', badge: '', color: 'orange', body: '', linkedPageId: '', parentGroupId: '',
+        fill: 'none', strokeWidth: 2.5, points: [[0, 0.2], [0.5, 0.8], [1, 0.1]],
+      },
+    ],
+    edges: [],
+  };
+  const md = serializeCanvasMarkdown(data, { title: 'DrawIO Test', notes: [] });
+  const parsed = parseCanvasMarkdown(md);
+  assert.equal(parsed.error, null);
+  const [tbl, free] = parsed.data.nodes;
+  assert.equal(tbl.fill, '#ffffff');
+  assert.equal(tbl.stroke, 'none');
+  assert.equal(tbl.shadow, true);
+  assert.equal(tbl.zIndex, 4);
+  assert.deepEqual(tbl.table, { rows: 2, cols: 2, headerRow: true, cells: [['A', 'B'], ['1', '2']] });
+  assert.equal(free.fill, 'none');
+  assert.equal(free.strokeWidth, 2.5);
+  assert.deepEqual(free.points, [[0, 0.2], [0.5, 0.8], [1, 0.1]]);
+});
+
+test('autoLayoutNodes arranges nodes cleanly in horizontal, vertical, and grid modes even with cycles', () => {
+  const nodes = [
+    { id: 'a', type: 'system', x: 300, y: 300, w: 180, h: 80 },
+    { id: 'b', type: 'system', x: 300, y: 300, w: 180, h: 80 },
+    { id: 'c', type: 'system', x: 300, y: 300, w: 180, h: 80 },
+  ];
+  const edges = [
+    { from: { nodeId: 'a' }, to: { nodeId: 'b' } },
+    { from: { nodeId: 'b' }, to: { nodeId: 'c' } },
+    { from: { nodeId: 'c' }, to: { nodeId: 'a' } },
+  ];
+  for (const mode of ['horizontal', 'vertical', 'grid']) {
+    const out = autoLayoutNodes(nodes, edges, mode);
+    assert.equal(out.length, 3);
+    for (const c of out) {
+      assert.equal(c.x % 20, 0);
+      assert.equal(c.y % 20, 0);
+    }
+    const boxes = out.map(c => ({ x: c.x, y: c.y, w: 180, h: 80 }));
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        assert.equal(rectsOverlap(boxes[i], boxes[j]), false, `${mode} nodes ${i} and ${j} must not overlap`);
+      }
+    }
+  }
 });

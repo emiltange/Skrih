@@ -3,37 +3,185 @@ import {
   CANVAS_COLORS,
   EDGE_COLORS,
   CANVAS_SHAPES,
+  CANVAS_SHAPE_LIBRARIES,
   SNAP_PORTS,
   buildEdgeGeometry,
   resolveEndpoint,
   rectsOverlap,
+  autoLayoutNodes,
 } from './canvas-model.js';
 
 const h = escapeHtml;
 const DWELL_MS = 1200;
+const SCRATCHPAD_KEY = 'skrih-canvas-scratchpad-v1';
 
-function shapeBackgroundSvg(type, fill, stroke) {
-  const s = `stroke="${stroke}" stroke-width="1.6" fill="${fill}" vector-effect="non-scaling-stroke"`;
+const LIB_ITEMS_BY_ID = (() => {
+  const map = new Map();
+  for (const lib of CANVAS_SHAPE_LIBRARIES) {
+    for (const item of lib.items) map.set(item.id, item);
+  }
+  for (const s of CANVAS_SHAPES) {
+    if (!map.has(s.id)) map.set(s.id, s);
+  }
+  return map;
+})();
+
+function readScratchpad() {
+  try {
+    const raw = localStorage.getItem(SCRATCHPAD_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.slice(0, 24) : [];
+  } catch { return []; }
+}
+
+function writeScratchpad(items) {
+  try { localStorage.setItem(SCRATCHPAD_KEY, JSON.stringify((items || []).slice(0, 24))); }
+  catch { /* ignore storage quota errors */ }
+}
+
+function freehandPathD(points) {
+  if (!Array.isArray(points) || points.length < 2) return '';
+  const px = pt => Number((pt[0] * 100).toFixed(2));
+  const py = pt => Number((pt[1] * 100).toFixed(2));
+  let d = `M ${px(points[0])} ${py(points[0])}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const mx = ((px(points[i]) + px(points[i + 1])) / 2).toFixed(2);
+    const my = ((py(points[i]) + py(points[i + 1])) / 2).toFixed(2);
+    d += ` Q ${px(points[i])} ${py(points[i])} ${mx} ${my}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${px(last)} ${py(last)}`;
+  return d;
+}
+
+function shapeBackgroundSvg(type, fill, stroke, node = null) {
+  const sw = node?.strokeWidth || 1.6;
+  const effFill = fill === 'none' ? 'none' : fill;
+  const effStroke = stroke === 'none' ? 'none' : stroke;
+  const s = `stroke="${effStroke}" stroke-width="${sw}" fill="${effFill}" vector-effect="non-scaling-stroke"`;
+  const ln = `stroke="${effStroke}" stroke-width="${sw}" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"`;
+  const wrap = inner => `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none">${inner}</svg>`;
+
   switch (type) {
-    case 'shape-text':       return '';
-    case 'shape-rect':       return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="1" y="1" width="98" height="98" ${s}/></svg>`;
-    case 'shape-rounded':    return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="1" y="1" width="98" height="98" rx="14" ${s}/></svg>`;
-    case 'shape-ellipse':    return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><ellipse cx="50" cy="50" rx="49" ry="49" ${s}/></svg>`;
-    case 'shape-diamond':    return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="50,2 98,50 50,98 2,50" ${s}/></svg>`;
-    case 'shape-para':       return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="16,2 98,2 84,98 2,98" ${s}/></svg>`;
-    case 'shape-trapezoid':  return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="18,2 82,2 98,98 2,98" ${s}/></svg>`;
-    case 'shape-hexagon':    return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="22,2 78,2 98,50 78,98 22,98 2,50" ${s}/></svg>`;
-    case 'shape-delay':      return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M2,2 H64 A34,48 0 0 1 64,98 H2 Z" ${s}/></svg>`;
-    case 'shape-subprocess': return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><rect x="1" y="1" width="98" height="98" ${s}/><line x1="13" y1="1" x2="13" y2="99" stroke="${stroke}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><line x1="87" y1="1" x2="87" y2="99" stroke="${stroke}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
-    case 'shape-triangle':   return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="3,3 97,50 3,97" ${s}/></svg>`;
-    case 'shape-document':   return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M2,2 H98 V82 Q74,66 50,82 T2,82 Z" ${s}/></svg>`;
-    case 'shape-wave':       return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M2,16 Q26,2 50,16 T98,16 V84 Q74,98 50,84 T2,84 Z" ${s}/></svg>`;
-    case 'shape-cloud':      return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M24,84 H76 A18,22 0 0 0 80,42 A26,28 0 0 0 30,30 A20,22 0 0 0 24,84 Z" ${s}/></svg>`;
-    case 'shape-cylinder':   return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M3,18 V82 A47,15 0 0 0 97,82 V18 Z" ${s}/><ellipse cx="50" cy="18" rx="47" ry="15" ${s}/></svg>`;
-    case 'shape-callout':    return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M2,2 H98 V74 H58 L46,97 L40,74 H2 Z" ${s}/></svg>`;
-    case 'shape-arrow-both': return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="2,50 24,14 24,33 76,33 76,14 98,50 76,86 76,67 24,67 24,86" ${s}/></svg>`;
-    case 'shape-arrow-r':    return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="2,30 62,30 62,8 98,50 62,92 62,70 2,70" ${s}/></svg>`;
-    case 'shape-arrow-l':    return `<svg class="canvas-shape-svg" viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="98,30 38,30 38,8 2,50 38,92 38,70 98,70" ${s}/></svg>`;
+    case 'shape-text':
+    case 'shape-heading':
+    case 'shape-bullets':
+    case 'shape-numbered':
+      return '';
+    case 'shape-freehand':
+      return wrap(`<path d="${freehandPathD(node?.points)}" stroke="${effStroke === 'none' ? 'var(--ink)' : effStroke}" stroke-width="${node?.strokeWidth || 2.5}" fill="none" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`);
+    case 'shape-rect':
+    case 'shape-square':
+      return wrap(`<rect x="1" y="1" width="98" height="98" ${s}/>`);
+    case 'shape-rounded':
+      return wrap(`<rect x="1" y="1" width="98" height="98" rx="14" ${s}/>`);
+    case 'shape-double-rect':
+      return wrap(`<rect x="1" y="1" width="98" height="98" ${s}/><rect x="7" y="7" width="86" height="86" ${ln}/>`);
+    case 'shape-double-rounded':
+      return wrap(`<rect x="1" y="1" width="98" height="98" rx="14" ${s}/><rect x="7" y="7" width="86" height="86" rx="10" ${ln}/>`);
+    case 'shape-ellipse':
+    case 'shape-circle':
+      return wrap(`<ellipse cx="50" cy="50" rx="49" ry="49" ${s}/>`);
+    case 'shape-double-ellipse':
+    case 'shape-double-circle':
+      return wrap(`<ellipse cx="50" cy="50" rx="49" ry="49" ${s}/><ellipse cx="50" cy="50" rx="41" ry="41" ${ln}/>`);
+    case 'shape-diamond':
+    case 'shape-iso-diamond':
+      return wrap(`<polygon points="50,2 98,50 50,98 2,50" ${s}/>`);
+    case 'shape-para':
+      return wrap(`<polygon points="16,2 98,2 84,98 2,98" ${s}/>`);
+    case 'shape-trapezoid':
+      return wrap(`<polygon points="18,2 82,2 98,98 2,98" ${s}/>`);
+    case 'shape-hexagon':
+      return wrap(`<polygon points="22,2 78,2 98,50 78,98 22,98 2,50" ${s}/>`);
+    case 'shape-pentagon':
+      return wrap(`<polygon points="2,2 98,2 98,68 50,98 2,68" ${s}/>`);
+    case 'shape-card-cut':
+      return wrap(`<polygon points="20,2 98,2 98,98 2,98 2,20" ${s}/>`);
+    case 'shape-chevron':
+      return wrap(`<polygon points="2,2 78,2 98,50 78,98 2,98 22,50" ${s}/>`);
+    case 'shape-delay':
+      return wrap(`<path d="M2,2 H64 A34,48 0 0 1 64,98 H2 Z" ${s}/>`);
+    case 'shape-stored-data':
+      return wrap(`<path d="M16,2 H96 Q78,50 96,98 H16 Q-2,50 16,2 Z" ${s}/>`);
+    case 'shape-subprocess':
+      return wrap(`<rect x="1" y="1" width="98" height="98" ${s}/><line x1="13" y1="1" x2="13" y2="99" ${ln}/><line x1="87" y1="1" x2="87" y2="99" ${ln}/>`);
+    case 'shape-triangle':
+      return wrap(`<polygon points="3,3 97,50 3,97" ${s}/>`);
+    case 'shape-document':
+      return wrap(`<path d="M2,2 H98 V82 Q74,66 50,82 T2,82 Z" ${s}/>`);
+    case 'shape-note':
+      return wrap(`<path d="M2,2 H78 L98,22 V98 H2 Z" ${s}/><polyline points="78,2 78,22 98,22" ${ln}/>`);
+    case 'shape-wave':
+      return wrap(`<path d="M2,16 Q26,2 50,16 T98,16 V84 Q74,98 50,84 T2,84 Z" ${s}/>`);
+    case 'shape-cloud':
+      return wrap(`<path d="M24,84 H76 A18,22 0 0 0 80,42 A26,28 0 0 0 30,30 A20,22 0 0 0 24,84 Z" ${s}/>`);
+    case 'shape-cylinder':
+      return wrap(`<path d="M3,18 V82 A47,15 0 0 0 97,82 V18 Z" ${s}/><ellipse cx="50" cy="18" rx="47" ry="15" ${s}/>`);
+    case 'shape-cube':
+      return wrap(`<polygon points="2,22 22,2 98,2 98,78 78,98 2,98" ${s}/><polyline points="2,22 78,22 98,2" ${ln}/><line x1="78" y1="22" x2="78" y2="98" ${ln}/>`);
+    case 'shape-window':
+      return wrap(`<rect x="1" y="1" width="98" height="98" rx="6" ${s}/><line x1="1" y1="22" x2="99" y2="22" ${ln}/>`);
+    case 'shape-list':
+      return wrap(`<rect x="1" y="1" width="98" height="98" rx="6" ${s}/><line x1="1" y1="26" x2="99" y2="26" ${ln}/><line x1="1" y1="51" x2="99" y2="51" ${ln}/><line x1="1" y1="75" x2="99" y2="75" ${ln}/>`);
+    case 'shape-swimlane-h':
+      return wrap(`<rect x="1" y="1" width="98" height="98" ${s}/><line x1="1" y1="34" x2="99" y2="34" ${ln}/><line x1="1" y1="67" x2="99" y2="67" ${ln}/>`);
+    case 'shape-swimlane-v':
+      return wrap(`<rect x="1" y="1" width="98" height="98" ${s}/><line x1="34" y1="1" x2="34" y2="99" ${ln}/><line x1="67" y1="1" x2="67" y2="99" ${ln}/>`);
+    case 'shape-stack':
+      return wrap(`<rect x="12" y="12" width="86" height="86" rx="6" ${s}/><rect x="2" y="2" width="86" height="86" rx="6" ${s}/>`);
+    case 'shape-striped':
+      return wrap(`<rect x="1" y="1" width="98" height="98" rx="6" ${s}/><g stroke="${effStroke}" stroke-width="1" opacity="0.28" vector-effect="non-scaling-stroke"><line x1="18" y1="99" x2="55" y2="1"/><line x1="40" y1="99" x2="77" y2="1"/><line x1="62" y1="99" x2="99" y2="1"/><line x1="1" y1="86" x2="33" y2="1"/></g>`);
+    case 'shape-callout':
+      return wrap(`<path d="M2,2 H98 V74 H58 L46,97 L40,74 H2 Z" ${s}/>`);
+    case 'shape-callout-left':
+      return wrap(`<path d="M2,2 H98 V74 H34 L16,97 V74 H2 Z" ${s}/>`);
+    case 'shape-actor':
+      return wrap(`<circle cx="50" cy="18" r="13" ${s}/><line x1="50" y1="31" x2="50" y2="64" ${ln}/><line x1="18" y1="44" x2="82" y2="44" ${ln}/><line x1="50" y1="64" x2="24" y2="96" ${ln}/><line x1="50" y1="64" x2="76" y2="96" ${ln}/>`);
+    case 'shape-user':
+      return wrap(`<circle cx="50" cy="24" r="18" ${s}/><path d="M12,96 C12,56 88,56 88,96 Z" ${s}/>`);
+    case 'shape-gear':
+      return wrap(`<circle cx="50" cy="50" r="34" ${s}/><circle cx="50" cy="50" r="16" fill="var(--card)" stroke="${effStroke}" stroke-width="${sw}" vector-effect="non-scaling-stroke"/><g stroke="${effStroke}" stroke-width="${sw * 2.2}" stroke-linecap="round" vector-effect="non-scaling-stroke"><line x1="50" y1="6" x2="50" y2="16"/><line x1="50" y1="84" x2="50" y2="94"/><line x1="6" y1="50" x2="16" y2="50"/><line x1="84" y1="50" x2="94" y2="50"/></g>`);
+    case 'shape-bolt':
+      return wrap(`<polygon points="56,2 14,54 46,54 40,98 86,44 54,44" ${s}/>`);
+    case 'shape-brace-left':
+      return wrap(`<path d="M84,4 C56,4 56,22 56,36 C56,44 46,50 20,50 C46,50 56,56 56,64 C56,78 56,96 84,96" ${ln}/>`);
+    case 'shape-brace-right':
+      return wrap(`<path d="M16,4 C44,4 44,22 44,36 C44,44 54,50 80,50 C54,50 44,56 44,64 C44,78 44,96 16,96" ${ln}/>`);
+    case 'shape-hline':
+      return wrap(`<line x1="0" y1="50" x2="100" y2="50" ${ln}/>`);
+    case 'shape-vline':
+      return wrap(`<line x1="50" y1="0" x2="50" y2="100" ${ln}/>`);
+    case 'shape-loop-arrow':
+      return wrap(`<path d="M82,36 A36,36 0 1 0 84,66" ${ln}/><polyline points="82,14 82,36 60,36" ${ln}/>`);
+    case 'shape-zigzag':
+      return wrap(`<polyline points="2,50 14,16 26,84 38,16 50,84 62,16 74,84 86,16 98,50" ${ln}/>`);
+    case 'shape-plus':
+      return wrap(`<polygon points="35,2 65,2 65,35 98,35 98,65 65,65 65,98 35,98 35,65 2,65 2,35 35,35" ${s}/>`);
+    case 'shape-l-shape':
+      return wrap(`<polygon points="2,2 34,2 34,68 98,68 98,98 2,98" ${s}/>`);
+    case 'shape-t-shape':
+      return wrap(`<polygon points="2,2 98,2 98,34 66,34 66,98 34,98 34,34 2,34" ${s}/>`);
+    case 'shape-sum':
+      return wrap(`<ellipse cx="50" cy="50" rx="48" ry="48" ${s}/><line x1="50" y1="2" x2="50" y2="98" ${ln}/><line x1="2" y1="50" x2="98" y2="50" ${ln}/>`);
+    case 'shape-or':
+      return wrap(`<ellipse cx="50" cy="50" rx="48" ry="48" ${s}/><line x1="16" y1="16" x2="84" y2="84" ${ln}/><line x1="84" y1="16" x2="16" y2="84" ${ln}/>`);
+    case 'shape-hourglass':
+      return wrap(`<polygon points="2,2 98,2 2,98 98,98" ${s}/>`);
+    case 'shape-star':
+      return wrap(`<polygon points="50,2 62,36 98,38 70,60 80,96 50,76 20,96 30,60 2,38 38,36" ${s}/>`);
+    case 'shape-arrow-both':
+      return wrap(`<polygon points="2,50 24,14 24,33 76,33 76,14 98,50 76,86 76,67 24,67 24,86" ${s}/>`);
+    case 'shape-arrow-r':
+      return wrap(`<polygon points="2,30 62,30 62,8 98,50 62,92 62,70 2,70" ${s}/>`);
+    case 'shape-arrow-l':
+      return wrap(`<polygon points="98,30 38,30 38,8 2,50 38,92 38,70 98,70" ${s}/>`);
+    case 'shape-arrow-u':
+      return wrap(`<polygon points="30,98 30,38 8,38 50,2 92,38 70,38 70,98" ${s}/>`);
+    case 'shape-arrow-d':
+      return wrap(`<polygon points="30,2 70,2 70,62 92,62 50,98 8,62 30,62" ${s}/>`);
+    case 'shape-arrow-v':
+      return wrap(`<polygon points="50,2 86,24 67,24 67,76 86,76 50,98 14,76 33,76 33,24 14,24" ${s}/>`);
     default: return '';
   }
 }
@@ -61,12 +209,18 @@ export function mountCanvasEditor(container, initialOptions) {
     snap: true,
     shiftDown: false,
     vaultQuery: '',
+    shapeQuery: '',
     selectedNode: null,
     selectedEdge: null,
-    leftWidth: 236,
+    leftWidth: 244,
     rightWidth: 256,
     leftCollapsed: false,
     rightCollapsed: false,
+    drawMode: false,
+    defaultRouting: 'orthogonal',
+    defaultEdgeStyle: { lineStyle: 'solid', startHead: 'none', endHead: 'arrow' },
+    defaultStroke: 'orange',
+    scratchpad: readScratchpad(),
   };
 
   let dwell = { timer: null, ready: false, groupId: null, cardIds: [] };
@@ -131,6 +285,24 @@ export function mountCanvasEditor(container, initialOptions) {
     };
   }
 
+  function resolveNodeStyle(node) {
+    const base = nodeColorStyle(node.color);
+    const dark = isDark();
+    let bg = base.bg;
+    let fillNone = false;
+    if (node.fill === 'none') { bg = 'none'; fillNone = true; }
+    else if (node.fill && CANVAS_COLORS[node.fill]) bg = dark ? (CANVAS_COLORS[node.fill].darkBg || 'var(--card)') : CANVAS_COLORS[node.fill].bg;
+    else if (node.fill) bg = node.fill;
+
+    let border = base.border;
+    let strokeNone = false;
+    if (node.stroke === 'none') { border = 'none'; strokeNone = true; }
+    else if (node.stroke && CANVAS_COLORS[node.stroke]) border = CANVAS_COLORS[node.stroke].border;
+    else if (node.stroke) border = node.stroke;
+
+    return { ...base, bg, border, fillNone, strokeNone };
+  }
+
   function emitChange(immediate = false) {
     if (opts.readOnly || destroyed) return;
     const payload = {
@@ -139,6 +311,7 @@ export function mountCanvasEditor(container, initialOptions) {
       nodes: structuredClone(state.nodes),
       edges: structuredClone(state.edges),
     };
+    lastEmittedScene = JSON.stringify({ nodes: payload.nodes, edges: payload.edges });
     clearTimeout(saveTimer);
     if (immediate) {
       opts.onChange?.(payload);
@@ -174,41 +347,132 @@ export function mountCanvasEditor(container, initialOptions) {
     <div class="canvas-studio" data-canvas-studio>
       <aside class="canvas-pane" data-canvas-left style="width: ${state.leftWidth}px;" aria-label="Canvas elements">
         <div class="canvas-pane-head">
-          <span class="canvas-pane-title">Add to Canvas</span>
+          <span class="canvas-pane-title">Elements</span>
           <button type="button" class="canvas-pane-min" data-canvas-min-left title="Minimize left sidebar">«</button>
         </div>
-        <div class="canvas-palette-grid" data-canvas-palette>
-          <button type="button" draggable="true" data-add="system" class="canvas-palette-item"><strong>System card</strong><small>LeanIX fact box</small></button>
-          <button type="button" draggable="true" data-add="group" class="canvas-palette-item"><strong>Domain zone</strong><small>Hold to attach</small></button>
-          <button type="button" draggable="true" data-add="sticky" class="canvas-palette-item"><strong>Sticky note</strong><small>Quick idea</small></button>
-          <button type="button" draggable="true" data-add="process" class="canvas-palette-item"><strong>Process box</strong><small>Flow step</small></button>
-          <button type="button" draggable="true" data-add="shape-diamond" class="canvas-palette-item"><strong>Decision</strong><small>Branch / gate</small></button>
-          <button type="button" draggable="true" data-add="shape-cylinder" class="canvas-palette-item"><strong>Data store</strong><small>DB / vault</small></button>
-          <button type="button" draggable="true" data-add="free-arrow" class="canvas-palette-item"><strong>Arrow / Line</strong><small>Draggable</small></button>
-        </div>
+        <input type="search" class="canvas-vault-search" data-canvas-shape-search placeholder="Search shapes…" aria-label="Search shapes" />
+
+        <details class="canvas-lib-section" open>
+          <summary class="canvas-lib-summary">
+            <span>Scratchpad</span>
+            <button type="button" class="canvas-lib-pin-btn" data-canvas-pin-selected title="Pin selected node to Scratchpad">+ Pin</button>
+          </summary>
+          <div class="canvas-scratchpad-drop" data-canvas-scratchpad-drop>
+            <span class="canvas-scratchpad-hint">Drag elements here</span>
+          </div>
+        </details>
+
+        <details class="canvas-lib-section" open>
+          <summary class="canvas-lib-summary"><span>Cards</span></summary>
+          <div class="canvas-palette-grid" data-canvas-palette>
+            <button type="button" draggable="true" data-add="system" class="canvas-palette-item"><strong>System card</strong><small>LeanIX fact box</small></button>
+            <button type="button" draggable="true" data-add="group" class="canvas-palette-item"><strong>Domain zone</strong><small>Hold to attach</small></button>
+            <button type="button" draggable="true" data-add="sticky" class="canvas-palette-item"><strong>Sticky note</strong><small>Quick idea</small></button>
+            <button type="button" draggable="true" data-add="process" class="canvas-palette-item"><strong>Process box</strong><small>Flow step</small></button>
+            <button type="button" draggable="true" data-add="free-arrow" class="canvas-palette-item"><strong>Arrow / Line</strong><small>Draggable</small></button>
+          </div>
+        </details>
+
+        <div class="canvas-libraries-host" data-canvas-libraries></div>
+
         <button type="button" class="canvas-more-shapes-btn" data-canvas-more-shapes>
-          <span>More shapes</span>
+          <span>Quick shapes</span>
           <span>20 ▸</span>
         </button>
-        <div class="canvas-vault-section">
-          <div class="canvas-pane-head" style="padding-bottom: 4px; border-bottom: 0;">
-            <span class="canvas-pane-title">Vault Pages</span>
+
+        <details class="canvas-lib-section canvas-vault-section" open>
+          <summary class="canvas-lib-summary">
+            <span>Vault Pages</span>
             <span class="context-mode-badge" data-canvas-vault-count>0</span>
-          </div>
+          </summary>
           <input type="search" class="canvas-vault-search" data-canvas-vault-search placeholder="Search pages, folders, #tags…" aria-label="Search vault pages" />
           <div class="canvas-vault-list" data-canvas-vault-list></div>
-        </div>
+        </details>
       </aside>
-      <div class="canvas-resizer" data-canvas-resizer-left title="Drag to resize left panel (single column below 215px)"></div>
+      <div class="canvas-resizer" data-canvas-resizer-left title="Drag to resize left panel"></div>
 
       <div class="canvas-board-wrap">
-        <button type="button" class="canvas-expand-btn canvas-expand-btn--left" data-canvas-expand-left hidden>» Palette</button>
+        <div class="canvas-topbar" data-canvas-topbar role="toolbar" aria-label="Canvas tools">
+          <button type="button" class="canvas-tool-btn" data-canvas-toggle-left title="Toggle left panel">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn canvas-tool-btn--zoom" data-canvas-zoom-menu-btn title="Zoom presets">
+            <span data-canvas-zoom-readout>100%</span>
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-zoom-in title="Zoom in">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-zoom-out title="Zoom out">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.6" y2="16.6"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn" data-canvas-undo title="Undo (Ctrl+Z)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-redo title="Redo (Ctrl+Y)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn canvas-tool-btn--danger" data-canvas-delete title="Delete selected (Del)" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6M9 6V4h6v2"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn" data-canvas-front title="Bring to front" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="4" width="12" height="12" rx="1.5" fill="currentColor" fill-opacity=".18"/><rect x="4" y="8" width="12" height="12" rx="1.5" stroke-dasharray="2.5 2"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-back title="Send to back" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="12" height="12" rx="1.5" fill="currentColor" fill-opacity=".18"/><rect x="8" y="4" width="12" height="12" rx="1.5" stroke-dasharray="2.5 2"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn canvas-tool-btn--color" data-canvas-fill-btn title="Fill color">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 11l-8-8-8.5 8.5a2.12 2.12 0 0 0 0 3l5 5a2.12 2.12 0 0 0 3 0L19 11z"/><path d="M2 13h15"/><path d="M21 17s-2 2.3-2 3.5a2 2 0 0 0 4 0c0-1.2-2-3.5-2-3.5z" fill="currentColor" stroke="none"/></svg>
+            <span class="canvas-tool-swatch-bar" data-canvas-fill-bar style="background:#fbf0e5;"></span>
+          </button>
+          <button type="button" class="canvas-tool-btn canvas-tool-btn--color" data-canvas-stroke-btn title="Stroke color">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            <span class="canvas-tool-swatch-bar" data-canvas-stroke-bar style="background:#e0812b;"></span>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-shadow-btn aria-pressed="false" title="Toggle drop shadow">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="12" height="12" rx="2"/><path d="M8 16v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-3" fill="currentColor" fill-opacity=".22"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn" data-canvas-conn-style-btn title="Connector line & arrowheads">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="20" y2="12"/><polyline points="15 7 20 12 15 17"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-conn-route-btn title="Connector routing (Straight / Elbow / Curved)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 18 12 18 12 6 20 6"/><polyline points="16 2.5 20 6 16 9.5"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn" data-canvas-insert-btn title="Quick insert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-dock-shapes title="Shapes library">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="5"/><rect x="11" y="11" width="9.5" height="9.5" rx="1.5" fill="var(--card)"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-table-btn title="Insert table">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="3" y1="14.5" x2="21" y2="14.5"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+          </button>
+          <span class="canvas-tool-sep"></span>
+          <button type="button" class="canvas-tool-btn" data-canvas-draw-btn aria-pressed="false" title="Freehand sketch tool (Esc to exit)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19c3-1 3-6 7-5s2 5 5 4 4-6 4-6"/><path d="M14 4l6 6-5 5-6-6 5-5z"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn" data-canvas-arrange-btn title="Auto-layout & arrange">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="6" height="6" rx="1"/><rect x="15" y="4" width="6" height="6" rx="1"/><rect x="15" y="14" width="6" height="6" rx="1"/><path d="M9 12h3V7h3M12 12v5h3"/></svg>
+          </button>
+          <button type="button" class="canvas-tool-btn canvas-tool-btn--fit" data-canvas-zoom-fit title="Fit board to view">Fit</button>
+        </div>
+
+        <div class="canvas-toolbar-popover" data-canvas-tool-popover hidden></div>
+
+        <button type="button" class="canvas-expand-btn canvas-expand-btn--left" data-canvas-expand-left hidden>» Elements</button>
         <button type="button" class="canvas-expand-btn canvas-expand-btn--right" data-canvas-expand-right hidden>Inspector «</button>
         <div class="canvas-status-toast" data-canvas-toast hidden role="status"></div>
 
         <div class="canvas-shapes-popover" data-canvas-shapes-popover hidden>
           <div class="canvas-pane-head" style="padding-bottom: 4px;">
-            <span class="canvas-pane-title">More shapes</span>
+            <span class="canvas-pane-title">Quick shapes</span>
             <span class="context-mode-badge">Click or drag</span>
           </div>
           <div class="canvas-shapes-grid" data-canvas-shapes-grid></div>
@@ -228,18 +492,7 @@ export function mountCanvasEditor(container, initialOptions) {
             </svg>
           </div>
 
-          <div class="canvas-dock">
-            <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-undo title="Undo (Ctrl+Z)">↶</button>
-            <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-redo title="Redo (Ctrl+Y)">↷</button>
-            <span class="canvas-dock-sep"></span>
-            <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-zoom-out title="Zoom out">−</button>
-            <span class="canvas-dock-zoom" data-canvas-zoom-readout>100%</span>
-            <button type="button" class="canvas-dock-btn canvas-dock-btn--round" data-canvas-zoom-in title="Zoom in">+</button>
-            <span class="canvas-dock-sep"></span>
-            <button type="button" class="canvas-dock-btn" data-canvas-zoom-fit title="Fit board to view">Fit</button>
-            <button type="button" class="canvas-dock-btn canvas-dock-btn--accent" data-canvas-dock-shapes>+ Shapes</button>
-            <button type="button" class="canvas-dock-btn canvas-dock-btn--danger" data-canvas-delete hidden>Delete</button>
-          </div>
+          <div class="canvas-dock canvas-dock--slim" data-canvas-hint-pill hidden></div>
         </div>
       </div>
 
@@ -273,6 +526,52 @@ export function mountCanvasEditor(container, initialOptions) {
   const draftEdge = q('[data-canvas-draft-edge]');
   const ctxMenu = q('[data-canvas-ctx-menu]');
   const shapesPopover = q('[data-canvas-shapes-popover]');
+  const toolPopover = q('[data-canvas-tool-popover]');
+  const zoomReadoutEl = q('[data-canvas-zoom-readout]');
+  const hintPillEl = q('[data-canvas-hint-pill]');
+  let activeToolPopoverKey = null;
+
+  const nodeEls = new Map();
+  const edgeEls = new Map();
+  let lastSpawnedId = null;
+  let lastEmittedScene = '';
+  let lastThemeKey = '';
+  let prevSelectedEdge = state.selectedEdge;
+  let liveSyncRaf = null;
+  let pendingMovedIds = null;
+  let panRaf = null;
+  let wheelZoomRaf = null;
+  let wheelZoomTarget = null;
+  let cameraAnimRaf = null;
+  let settleAnimRaf = null;
+  let activeSettleFinish = null;
+
+  const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const isStandardMotion = () => document.documentElement.dataset.motion === 'standard';
+  const currentThemeKey = () => `${document.documentElement.dataset.theme || ''}:${document.documentElement.dataset.scheme || ''}`;
+
+  function cancelCameraAnim() {
+    if (cameraAnimRaf != null) {
+      cancelAnimationFrame(cameraAnimRaf);
+      cameraAnimRaf = null;
+    }
+    if (wheelZoomRaf != null) {
+      cancelAnimationFrame(wheelZoomRaf);
+      wheelZoomRaf = null;
+    }
+    wheelZoomTarget = null;
+    viewportEl.classList.remove('is-animating-camera');
+  }
+
+  function cancelSettleAnim(commit = true) {
+    if (settleAnimRaf != null) {
+      cancelAnimationFrame(settleAnimRaf);
+      settleAnimRaf = null;
+    }
+    const finish = activeSettleFinish;
+    activeSettleFinish = null;
+    if (commit && finish) finish();
+  }
 
   function vaultNotes() {
     return (opts.notes || []).filter(n => !n.deleted && n.id !== opts.currentNoteId);
@@ -280,6 +579,7 @@ export function mountCanvasEditor(container, initialOptions) {
 
   function closeContextMenu() { ctxMenu.hidden = true; }
   function closeShapesPopover() { shapesPopover.hidden = true; }
+  function closeToolPopover() { toolPopover.hidden = true; activeToolPopoverKey = null; }
 
   function openContextMenu(x, y, items) {
     ctxMenu.innerHTML = '';
@@ -336,10 +636,46 @@ export function mountCanvasEditor(container, initialOptions) {
   }
 
   function applyTransform() {
-    worldEl.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    worldEl.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
     viewportEl.style.backgroundPosition = `${state.panX}px ${state.panY}px`;
     viewportEl.style.backgroundSize = `${20 * state.zoom}px ${20 * state.zoom}px`;
-    q('[data-canvas-zoom-readout]').textContent = `${Math.round(state.zoom * 100)}%`;
+    if (zoomReadoutEl) zoomReadoutEl.textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  function animateCameraTo(targetPanX, targetPanY, targetZoom, durationMs = 300) {
+    cancelCameraAnim();
+    if (prefersReducedMotion()) {
+      state.panX = targetPanX;
+      state.panY = targetPanY;
+      state.zoom = targetZoom;
+      applyTransform();
+      emitChange();
+      return;
+    }
+    const startPanX = state.panX;
+    const startPanY = state.panY;
+    const startZoom = state.zoom;
+    const startTime = performance.now();
+    const power = isStandardMotion() ? 2.5 : 3;
+    viewportEl.classList.add('is-animating-camera');
+
+    const step = now => {
+      if (destroyed) { cameraAnimRaf = null; return; }
+      const rawT = Math.min(1, (now - startTime) / durationMs);
+      const eased = 1 - Math.pow(1 - rawT, power);
+      state.panX = startPanX + (targetPanX - startPanX) * eased;
+      state.panY = startPanY + (targetPanY - startPanY) * eased;
+      state.zoom = startZoom + (targetZoom - startZoom) * eased;
+      applyTransform();
+      if (rawT < 1) {
+        cameraAnimRaf = requestAnimationFrame(step);
+      } else {
+        cameraAnimRaf = null;
+        viewportEl.classList.remove('is-animating-camera');
+        emitChange();
+      }
+    };
+    cameraAnimRaf = requestAnimationFrame(step);
   }
 
   function buildArrowDefs() {
@@ -383,21 +719,177 @@ export function mountCanvasEditor(container, initialOptions) {
   }
 
   function toggleShapesPopover(anchorEl) {
+    closeToolPopover();
     if (!shapesPopover.hidden) { closeShapesPopover(); return; }
     const stageRect = q('.canvas-board-wrap').getBoundingClientRect();
     const anchorRect = anchorEl.getBoundingClientRect();
     shapesPopover.hidden = false;
     const popW = shapesPopover.offsetWidth || 224;
     const popH = shapesPopover.offsetHeight || 240;
-    const isBottomDock = anchorEl.hasAttribute('data-canvas-dock-shapes');
-    const left = isBottomDock
-      ? Math.max(8, Math.min(anchorRect.left - stageRect.left - popW / 2 + anchorRect.width / 2, stageRect.width - popW - 8))
+    const isTopbar = anchorEl.hasAttribute('data-canvas-dock-shapes');
+    const left = isTopbar
+      ? Math.max(8, Math.min(anchorRect.left - stageRect.left, stageRect.width - popW - 8))
       : 10;
-    const top = isBottomDock
-      ? Math.max(8, anchorRect.top - stageRect.top - popH - 10)
+    const top = isTopbar
+      ? Math.max(8, anchorRect.bottom - stageRect.top + 6)
       : Math.max(8, Math.min(anchorRect.top - stageRect.top, stageRect.height - popH - 8));
     shapesPopover.style.left = `${left}px`;
     shapesPopover.style.top = `${top}px`;
+  }
+
+  function renderShapeLibraries() {
+    const host = q('[data-canvas-libraries]');
+    if (!host) return;
+    const query = state.shapeQuery.trim().toLowerCase();
+    host.innerHTML = '';
+    for (const lib of CANVAS_SHAPE_LIBRARIES) {
+      const items = query
+        ? lib.items.filter(it => it.label.toLowerCase().includes(query) || it.id.toLowerCase().includes(query))
+        : lib.items;
+      if (query && !items.length) continue;
+      const details = document.createElement('details');
+      details.className = 'canvas-lib-section';
+      if (query || lib.defaultOpen) details.open = true;
+      const summary = document.createElement('summary');
+      summary.className = 'canvas-lib-summary';
+      summary.innerHTML = `<span>${h(lib.label)}</span><span class="context-mode-badge">${items.length}</span>`;
+      const grid = document.createElement('div');
+      grid.className = 'canvas-lib-grid';
+      for (const item of items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.draggable = !opts.readOnly;
+        btn.className = 'canvas-shape-tile canvas-lib-tile';
+        btn.title = `${item.label} — click or drag onto canvas or Scratchpad`;
+        btn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${item.svg}</svg>`;
+        btn.addEventListener('click', () => { if (!opts.readOnly) addNode(item.id); });
+        btn.addEventListener('dragstart', e => {
+          if (opts.readOnly) { e.preventDefault(); return; }
+          e.dataTransfer.setData('application/x-skrih-canvas-add', item.id);
+          e.dataTransfer.effectAllowed = 'copy';
+        });
+        grid.append(btn);
+      }
+      details.append(summary, grid);
+      host.append(details);
+    }
+  }
+
+  function renderScratchpad() {
+    const drop = q('[data-canvas-scratchpad-drop]');
+    if (!drop) return;
+    drop.innerHTML = '';
+    if (!state.scratchpad.length) {
+      drop.innerHTML = '<span class="canvas-scratchpad-hint">Drag elements here</span>';
+      return;
+    }
+    const grid = document.createElement('div');
+    grid.className = 'canvas-lib-grid';
+    state.scratchpad.forEach((entry, idx) => {
+      const itemWrap = document.createElement('div');
+      itemWrap.className = 'canvas-scratch-item';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.draggable = !opts.readOnly;
+      btn.className = 'canvas-shape-tile canvas-lib-tile';
+      btn.title = `${entry.label || entry.type} — click or drag to add`;
+      const meta = LIB_ITEMS_BY_ID.get(entry.type);
+      if (meta?.svg) {
+        btn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${meta.svg}</svg>`;
+      } else {
+        btn.innerHTML = `<span class="canvas-scratch-label">${h((entry.label || entry.type).slice(0, 4))}</span>`;
+      }
+      btn.addEventListener('click', () => {
+        if (opts.readOnly) return;
+        addNode(entry.type, entry.template || {});
+      });
+      btn.addEventListener('dragstart', e => {
+        if (opts.readOnly) { e.preventDefault(); return; }
+        e.dataTransfer.setData('application/x-skrih-canvas-scratch', String(idx));
+        e.dataTransfer.effectAllowed = 'copy';
+      });
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'canvas-scratch-del';
+      del.title = 'Remove from Scratchpad';
+      del.textContent = '×';
+      del.addEventListener('click', e => {
+        e.stopPropagation();
+        state.scratchpad.splice(idx, 1);
+        writeScratchpad(state.scratchpad);
+        renderScratchpad();
+      });
+      itemWrap.append(btn, del);
+      grid.append(itemWrap);
+    });
+    drop.append(grid);
+  }
+
+  function makeTableData(rows = 3, cols = 3, headerRow = true) {
+    const cells = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        row.push(headerRow && r === 0 ? `Col ${c + 1}` : '');
+      }
+      cells.push(row);
+    }
+    return { rows, cols, headerRow, cells };
+  }
+
+  function bringToFront() {
+    if (opts.readOnly || !state.selectedNode) return;
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    if (!node) return;
+    pushHistory();
+    const maxZ = state.nodes.reduce((m, n) => Math.max(m, n.zIndex ?? 0), 0);
+    node.zIndex = maxZ + 1;
+    renderNodes();
+    emitChange();
+  }
+
+  function sendToBack() {
+    if (opts.readOnly || !state.selectedNode) return;
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    if (!node) return;
+    pushHistory();
+    const minZ = state.nodes.reduce((m, n) => Math.min(m, n.zIndex ?? 0), 0);
+    node.zIndex = minZ - 1;
+    renderNodes();
+    emitChange();
+  }
+
+  function syncToolbarState() {
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    const edge = state.edges.find(e => e.id === state.selectedEdge);
+    const hasSel = Boolean(node || edge);
+    const delBtn = q('[data-canvas-delete]');
+    if (delBtn) delBtn.disabled = opts.readOnly || !hasSel;
+    const frontBtn = q('[data-canvas-front]');
+    if (frontBtn) frontBtn.disabled = opts.readOnly || !node;
+    const backBtn = q('[data-canvas-back]');
+    if (backBtn) backBtn.disabled = opts.readOnly || !node;
+    const shadowBtn = q('[data-canvas-shadow-btn]');
+    if (shadowBtn) {
+      shadowBtn.setAttribute('aria-pressed', String(Boolean(node?.shadow)));
+      shadowBtn.disabled = opts.readOnly || !node;
+    }
+    const fillBar = q('[data-canvas-fill-bar]');
+    const strokeBar = q('[data-canvas-stroke-bar]');
+    if (node) {
+      const st = resolveNodeStyle(node);
+      if (fillBar) fillBar.style.background = st.fillNone ? 'transparent' : st.bg;
+      if (strokeBar) strokeBar.style.background = st.strokeNone ? 'transparent' : st.border;
+    } else if (edge) {
+      if (strokeBar) strokeBar.style.background = edgeColorValue(edge.color);
+    }
+    const drawBtn = q('[data-canvas-draw-btn]');
+    if (drawBtn) drawBtn.setAttribute('aria-pressed', String(state.drawMode));
+    viewportEl.classList.toggle('is-drawing', state.drawMode);
+    if (hintPillEl) {
+      hintPillEl.hidden = !state.drawMode;
+      if (state.drawMode) hintPillEl.innerHTML = '<span>Freehand sketch · Drag to draw · <strong>Esc</strong> to exit</span>';
+    }
   }
 
   function renderVaultList() {
@@ -435,7 +927,7 @@ export function mountCanvasEditor(container, initialOptions) {
     }
   }
 
-  function addFreeArrow(worldX, worldY) {
+  function addFreeArrow(worldX, worldY, preset = {}) {
     if (opts.readOnly) return null;
     pushHistory();
     const x = worldX ?? snapVal((260 - state.panX) / state.zoom);
@@ -445,12 +937,12 @@ export function mountCanvasEditor(container, initialOptions) {
       from: { x: snapVal(x - 80), y: snapVal(y) },
       to: { x: snapVal(x + 80), y: snapVal(y) },
       label: '',
-      routing: 'straight',
-      lineStyle: 'solid',
-      width: 2,
-      startHead: 'none',
-      endHead: 'arrow',
-      color: 'orange',
+      routing: preset.routing || state.defaultRouting || 'straight',
+      lineStyle: preset.lineStyle || state.defaultEdgeStyle.lineStyle || 'solid',
+      width: preset.width || 2,
+      startHead: preset.startHead ?? state.defaultEdgeStyle.startHead ?? 'none',
+      endHead: preset.endHead ?? state.defaultEdgeStyle.endHead ?? 'arrow',
+      color: preset.color || 'orange',
       waypoints: [],
     };
     state.edges.push(edge);
@@ -464,33 +956,83 @@ export function mountCanvasEditor(container, initialOptions) {
 
   function addNode(type, custom = {}) {
     if (opts.readOnly) return null;
-    if (type === 'free-arrow') return addFreeArrow(custom.x, custom.y);
+    if (type === 'free-arrow') return addFreeArrow(custom.x, custom.y, { routing: 'straight', lineStyle: 'solid', endHead: 'arrow' });
+    if (type === 'free-arrow-curved') return addFreeArrow(custom.x, custom.y, { routing: 'curved', lineStyle: 'solid', endHead: 'arrow' });
+    if (type === 'free-arrow-elbow') return addFreeArrow(custom.x, custom.y, { routing: 'orthogonal', lineStyle: 'solid', endHead: 'arrow' });
+    if (type === 'free-line-dashed') return addFreeArrow(custom.x, custom.y, { routing: 'straight', lineStyle: 'dashed', endHead: 'none' });
+    if (type === 'free-line-dotted') return addFreeArrow(custom.x, custom.y, { routing: 'straight', lineStyle: 'dotted', endHead: 'none' });
     pushHistory();
     const defaults = {
-      system:             { w: 224, h: 100, title: 'New Application', badge: 'Active', color: 'orange', body: 'Describe owner, API or capability…' },
-      group:              { w: 320, h: 240, title: 'New Domain Zone', badge: 'Domain', color: 'blue',   body: '' },
-      sticky:             { w: 214, h: 104, title: 'Idea note',       badge: 'Idea',   color: 'amber',  body: 'Double-click to edit or drop a page to link.' },
-      process:            { w: 198, h: 88,  title: 'Process Step',    badge: 'Step',   color: 'neutral', body: 'Action or workflow stage.' },
-      reference:          { w: 248, h: 108, title: 'Linked Page',     badge: 'Page',   color: 'neutral', body: '' },
-      'shape-text':       { w: 180, h: 56,  title: 'Text note',       badge: '',       color: 'neutral', body: '' },
-      'shape-rect':       { w: 168, h: 84,  title: 'Rectangle',       badge: '',       color: 'neutral', body: '' },
-      'shape-rounded':    { w: 168, h: 84,  title: 'Rounded',         badge: '',       color: 'orange',  body: '' },
-      'shape-ellipse':    { w: 160, h: 96,  title: 'Ellipse',         badge: '',       color: 'blue',    body: '' },
-      'shape-diamond':    { w: 152, h: 116, title: 'Decision?',       badge: '',       color: 'amber',   body: '' },
-      'shape-para':       { w: 176, h: 84,  title: 'Input / Output',  badge: '',       color: 'sage',    body: '' },
-      'shape-trapezoid':  { w: 176, h: 84,  title: 'Manual Op',       badge: '',       color: 'amber',   body: '' },
-      'shape-hexagon':    { w: 172, h: 96,  title: 'Service',         badge: '',       color: 'blue',    body: '' },
-      'shape-delay':      { w: 168, h: 86,  title: 'Delay',           badge: '',       color: 'rose',    body: '' },
-      'shape-subprocess': { w: 176, h: 88,  title: 'Subprocess',      badge: '',       color: 'neutral', body: '' },
-      'shape-triangle':   { w: 144, h: 112, title: 'Signal',          badge: '',       color: 'orange',  body: '' },
-      'shape-document':   { w: 174, h: 96,  title: 'Document',        badge: '',       color: 'sage',    body: '' },
-      'shape-wave':       { w: 174, h: 90,  title: 'Stream',          badge: '',       color: 'blue',    body: '' },
-      'shape-cloud':      { w: 196, h: 108, title: 'Cloud',           badge: '',       color: 'blue',    body: '' },
-      'shape-cylinder':   { w: 168, h: 104, title: 'Database',        badge: '',       color: 'blue',    body: '' },
-      'shape-callout':    { w: 190, h: 98,  title: 'Callout',         badge: '',       color: 'amber',   body: 'Annotation' },
-      'shape-arrow-both': { w: 180, h: 74,  title: 'Bidirectional',   badge: '',       color: 'orange',  body: '' },
-      'shape-arrow-r':    { w: 176, h: 74,  title: 'Flow →',          badge: '',       color: 'sage',    body: '' },
-      'shape-arrow-l':    { w: 176, h: 74,  title: '← Flow',          badge: '',       color: 'blue',    body: '' },
+      system:               { w: 224, h: 100, title: 'New Application', badge: 'Active', color: 'orange', body: 'Describe owner, API or capability…' },
+      group:                { w: 320, h: 240, title: 'New Domain Zone', badge: 'Domain', color: 'blue',   body: '' },
+      sticky:               { w: 214, h: 104, title: 'Idea note',       badge: 'Idea',   color: 'amber',  body: 'Double-click to edit or drop a page to link.' },
+      process:              { w: 198, h: 88,  title: 'Process Step',    badge: 'Step',   color: 'neutral', body: 'Action or workflow stage.' },
+      reference:            { w: 248, h: 108, title: 'Linked Page',     badge: 'Page',   color: 'neutral', body: '' },
+      'shape-text':         { w: 180, h: 56,  title: 'Text note',       badge: '',       color: 'neutral', body: '' },
+      'shape-heading':      { w: 220, h: 72,  title: 'Section Heading', badge: '',       color: 'neutral', body: 'Add supporting details here.' },
+      'shape-bullets':      { w: 196, h: 88,  title: 'Key points',      badge: '',       color: 'neutral', body: '• Item one\n• Item two\n• Item three' },
+      'shape-numbered':     { w: 196, h: 88,  title: 'Steps',           badge: '',       color: 'neutral', body: '1. First step\n2. Second step\n3. Third step' },
+      'shape-rect':         { w: 168, h: 84,  title: 'Rectangle',       badge: '',       color: 'neutral', body: '' },
+      'shape-square':       { w: 112, h: 112, title: 'Square',          badge: '',       color: 'neutral', body: '' },
+      'shape-rounded':      { w: 168, h: 84,  title: 'Rounded',         badge: '',       color: 'orange',  body: '' },
+      'shape-double-rect':  { w: 172, h: 88,  title: 'Double Box',      badge: '',       color: 'neutral', body: '' },
+      'shape-double-rounded': { w: 172, h: 88, title: 'Double Card',    badge: '',       color: 'orange',  body: '' },
+      'shape-ellipse':      { w: 160, h: 96,  title: 'Ellipse',         badge: '',       color: 'blue',    body: '' },
+      'shape-circle':       { w: 112, h: 112, title: 'Circle',          badge: '',       color: 'blue',    body: '' },
+      'shape-double-ellipse': { w: 164, h: 98, title: 'Event',          badge: '',       color: 'blue',    body: '' },
+      'shape-double-circle':  { w: 114, h: 114, title: 'End',           badge: '',       color: 'rose',    body: '' },
+      'shape-diamond':      { w: 152, h: 116, title: 'Decision?',       badge: '',       color: 'amber',   body: '' },
+      'shape-iso-diamond':  { w: 160, h: 96,  title: 'Node',            badge: '',       color: 'sage',    body: '' },
+      'shape-para':         { w: 176, h: 84,  title: 'Input / Output',  badge: '',       color: 'sage',    body: '' },
+      'shape-trapezoid':    { w: 176, h: 84,  title: 'Manual Op',       badge: '',       color: 'amber',   body: '' },
+      'shape-hexagon':      { w: 172, h: 96,  title: 'Service',         badge: '',       color: 'blue',    body: '' },
+      'shape-pentagon':     { w: 152, h: 108, title: 'Off-Page',        badge: '',       color: 'blue',    body: '' },
+      'shape-card-cut':     { w: 164, h: 96,  title: 'Cut Card',        badge: '',       color: 'amber',   body: '' },
+      'shape-chevron':      { w: 180, h: 78,  title: 'Phase',           badge: '',       color: 'orange',  body: '' },
+      'shape-delay':        { w: 168, h: 86,  title: 'Delay',           badge: '',       color: 'rose',    body: '' },
+      'shape-stored-data':  { w: 172, h: 88,  title: 'Stored Data',     badge: '',       color: 'blue',    body: '' },
+      'shape-subprocess':   { w: 176, h: 88,  title: 'Subprocess',      badge: '',       color: 'neutral', body: '' },
+      'shape-triangle':     { w: 144, h: 112, title: 'Signal',          badge: '',       color: 'orange',  body: '' },
+      'shape-document':     { w: 174, h: 96,  title: 'Document',        badge: '',       color: 'sage',    body: '' },
+      'shape-note':         { w: 164, h: 116, title: 'Note',            badge: '',       color: 'amber',   body: 'Annotation' },
+      'shape-wave':         { w: 174, h: 90,  title: 'Stream',          badge: '',       color: 'blue',    body: '' },
+      'shape-cloud':        { w: 196, h: 108, title: 'Cloud',           badge: '',       color: 'blue',    body: '' },
+      'shape-cylinder':     { w: 168, h: 104, title: 'Database',        badge: '',       color: 'blue',    body: '' },
+      'shape-cube':         { w: 160, h: 120, title: 'Container',       badge: '',       color: 'blue',    body: '' },
+      'shape-window':       { w: 220, h: 150, title: 'Window',          badge: '',       color: 'neutral', body: '' },
+      'shape-list':         { w: 184, h: 140, title: 'List',            badge: '',       color: 'neutral', body: '' },
+      'shape-swimlane-h':   { w: 320, h: 200, title: 'Swimlane',        badge: '',       color: 'neutral', body: '' },
+      'shape-swimlane-v':   { w: 300, h: 220, title: 'Columns',         badge: '',       color: 'neutral', body: '' },
+      'shape-stack':        { w: 180, h: 110, title: 'Stack',           badge: '',       color: 'sage',    body: '' },
+      'shape-striped':      { w: 170, h: 88,  title: 'Zone',            badge: '',       color: 'blue',    body: '' },
+      'shape-callout':      { w: 190, h: 98,  title: 'Callout',         badge: '',       color: 'amber',   body: 'Annotation' },
+      'shape-callout-left': { w: 190, h: 98,  title: 'Comment',         badge: '',       color: 'amber',   body: 'Note' },
+      'shape-actor':        { w: 92,  h: 124, title: 'Actor',           badge: '',       color: 'neutral', body: '' },
+      'shape-user':         { w: 108, h: 118, title: 'User',            badge: '',       color: 'blue',    body: '' },
+      'shape-gear':         { w: 110, h: 110, title: 'Engine',          badge: '',       color: 'orange',  body: '' },
+      'shape-bolt':         { w: 116, h: 120, title: 'Event',           badge: '',       color: 'amber',   body: '' },
+      'shape-brace-left':   { w: 60,  h: 140, title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-brace-right':  { w: 60,  h: 140, title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-hline':        { w: 180, h: 24,  title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-vline':        { w: 24,  h: 160, title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-loop-arrow':   { w: 104, h: 104, title: 'Loop',            badge: '',       color: 'sage',    body: '' },
+      'shape-zigzag':       { w: 160, h: 48,  title: '',                badge: '',       color: 'orange',  body: '' },
+      'shape-plus':         { w: 104, h: 104, title: '',                badge: '',       color: 'sage',    body: '' },
+      'shape-l-shape':      { w: 140, h: 120, title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-t-shape':      { w: 140, h: 120, title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-sum':          { w: 96,  h: 96,  title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-or':           { w: 96,  h: 96,  title: '',                badge: '',       color: 'neutral', body: '' },
+      'shape-hourglass':    { w: 100, h: 112, title: '',                badge: '',       color: 'amber',   body: '' },
+      'shape-star':         { w: 118, h: 114, title: 'Highlight',       badge: '',       color: 'amber',   body: '' },
+      'shape-arrow-both':   { w: 180, h: 74,  title: 'Bidirectional',   badge: '',       color: 'orange',  body: '' },
+      'shape-arrow-r':      { w: 176, h: 74,  title: 'Flow →',          badge: '',       color: 'sage',    body: '' },
+      'shape-arrow-l':      { w: 176, h: 74,  title: '← Flow',          badge: '',       color: 'blue',    body: '' },
+      'shape-arrow-u':      { w: 90,  h: 150, title: '',                badge: '',       color: 'sage',    body: '' },
+      'shape-arrow-d':      { w: 90,  h: 150, title: '',                badge: '',       color: 'blue',    body: '' },
+      'shape-arrow-v':      { w: 90,  h: 150, title: '',                badge: '',       color: 'orange',  body: '' },
+      'shape-table':        { w: 300, h: 140, title: 'Table',           badge: '',       color: 'neutral', body: '', table: makeTableData(3, 3, false) },
+      'shape-table-header': { w: 300, h: 140, title: 'Table',           badge: '',       color: 'blue',    body: '', table: makeTableData(3, 3, true) },
+      'shape-freehand':     { w: 120, h: 80,  title: 'Sketch',          badge: '',       color: 'orange',  body: '', fill: 'none', strokeWidth: 2.5 },
     };
     const base = defaults[type] || defaults.sticky;
     const offset = (state.nodes.length % 5) * 24;
@@ -504,9 +1046,13 @@ export function mountCanvasEditor(container, initialOptions) {
       ...base,
       ...custom,
     };
+    if ((type === 'shape-table' || type === 'shape-table-header') && !node.table) {
+      node.table = makeTableData(3, 3, type === 'shape-table-header');
+    }
     state.nodes.push(node);
     state.selectedNode = node.id;
     state.selectedEdge = null;
+    lastSpawnedId = node.id;
     render();
     emitChange();
     return node;
@@ -724,6 +1270,8 @@ export function mountCanvasEditor(container, initialOptions) {
     edgesGroup.innerHTML = '';
     handlesGroup.innerHTML = '';
     labelsLayer.innerHTML = '';
+    edgeEls.clear();
+    prevSelectedEdge = state.selectedEdge;
     const byId = new Map(state.nodes.map(n => [n.id, n]));
 
     for (const edge of state.edges) {
@@ -926,6 +1474,7 @@ export function mountCanvasEditor(container, initialOptions) {
         }
       }
 
+      let labelEl = null;
       if (edge.label) {
         const pill = document.createElement('button');
         pill.type = 'button';
@@ -946,8 +1495,92 @@ export function mountCanvasEditor(container, initialOptions) {
           openEdgeContextMenu(e.clientX, e.clientY, edge);
         });
         labelsLayer.append(pill);
+        labelEl = pill;
+      }
+      edgeEls.set(edge.id, { edge, hit, path, labelEl });
+    }
+  }
+
+  function updateEdgesLive() {
+    if (state.selectedEdge || edgeEls.size !== state.edges.length) {
+      renderEdges();
+      return;
+    }
+    const byId = new Map(state.nodes.map(n => [n.id, n]));
+    for (const entry of edgeEls.values()) {
+      const a = resolveEndpoint(entry.edge.from, byId);
+      const b = resolveEndpoint(entry.edge.to, byId);
+      const { d, mid } = buildEdgeGeometry(a, b, entry.edge);
+      entry.hit.setAttribute('d', d);
+      entry.path.setAttribute('d', d);
+      if (entry.labelEl) {
+        entry.labelEl.style.left = `${mid.x}px`;
+        entry.labelEl.style.top = `${mid.y}px`;
       }
     }
+  }
+
+  function syncSelectionUI() {
+    for (const [id, el] of nodeEls.entries()) {
+      el.classList.toggle('is-selected', id === state.selectedNode);
+    }
+    if (prevSelectedEdge !== state.selectedEdge) {
+      renderEdges();
+    }
+    renderInspector();
+    syncToolbarState();
+  }
+
+  function patchNodeVisuals(node) {
+    const el = nodeEls.get(node.id);
+    if (!el) return;
+    el.classList.toggle('has-shadow', Boolean(node.shadow));
+    const titleEl = el.querySelector('.canvas-node-title');
+    if (titleEl) titleEl.textContent = node.title;
+
+    const isTable = node.type === 'shape-table' || node.type === 'shape-table-header';
+    const isFreehand = node.type === 'shape-freehand';
+    if (!isTable && !isFreehand) {
+      const hasBodyEl = Boolean(el.querySelector('.canvas-node-body'));
+      const wantsBodyEl = node.type !== 'group' && Boolean(node.body);
+      if (hasBodyEl !== wantsBodyEl) {
+        renderNodes();
+        return;
+      }
+      if (wantsBodyEl) {
+        el.querySelector('.canvas-node-body').textContent = node.body;
+      }
+    }
+
+    const pal = resolveNodeStyle(node);
+    if (isTable) {
+      el.style.borderColor = pal.strokeNone ? 'transparent' : pal.border;
+      el.style.background = pal.fillNone ? 'transparent' : pal.bg;
+      el.style.setProperty('--table-header-bg', `color-mix(in srgb, ${pal.strokeNone ? 'var(--line-strong)' : pal.border} 18%, var(--card))`);
+    } else if (isSvgShape(node.type)) {
+      const svg = el.querySelector('.canvas-shape-svg');
+      if (svg) {
+        const effFill = pal.fillNone ? 'none' : pal.bg;
+        const effStroke = pal.strokeNone ? 'none' : pal.border;
+        svg.querySelectorAll('[fill]:not([fill="none"])').forEach(shapeEl => {
+          if (shapeEl.getAttribute('fill') !== 'var(--card)') shapeEl.setAttribute('fill', effFill);
+        });
+        svg.querySelectorAll('[stroke]').forEach(shapeEl => shapeEl.setAttribute('stroke', effStroke));
+      }
+    } else {
+      el.style.border = pal.strokeNone
+        ? '1.5px solid transparent'
+        : node.type === 'group' ? `1.5px dashed ${pal.border}` : `1.5px solid ${pal.border}`;
+      el.style.background = pal.fillNone
+        ? 'transparent'
+        : node.type === 'group' ? `color-mix(in srgb, ${pal.border} 7%, transparent)` : pal.bg;
+      const badgeEl = el.querySelector('.canvas-node-badge');
+      if (badgeEl) {
+        badgeEl.style.background = pal.badgeBg;
+        badgeEl.style.color = pal.badgeText;
+      }
+    }
+    syncToolbarState();
   }
 
   function renderPortElements() {
@@ -962,58 +1595,166 @@ export function mountCanvasEditor(container, initialOptions) {
     }).join('');
   }
 
-  function syncLivePositions() {
-    for (const node of state.nodes) {
-      const el = q(`.canvas-node[data-id="${CSS.escape(node.id)}"]`, nodesLayer);
-      if (!el) continue;
-      el.style.left = `${node.x}px`;
-      el.style.top = `${node.y}px`;
-      el.style.width = `${node.w}px`;
-      el.style.height = `${node.h}px`;
+  function scheduleLiveSync(movedIds = null) {
+    if (movedIds === null) {
+      pendingMovedIds = null;
+    } else if (pendingMovedIds !== null) {
+      // merge movedIds into existing pending set
+      for (const id of movedIds) pendingMovedIds.add(id);
+    } else {
+      pendingMovedIds = new Set(movedIds);
     }
-    renderEdges();
+    if (liveSyncRaf != null) return;
+    liveSyncRaf = requestAnimationFrame(() => {
+      liveSyncRaf = null;
+      const ids = pendingMovedIds;
+      pendingMovedIds = null;
+      syncLivePositions(ids);
+    });
+  }
+
+  function syncLivePositions(movedIds = null) {
+    if (movedIds) {
+      const byId = new Map(state.nodes.map(n => [n.id, n]));
+      for (const id of movedIds) {
+        const node = byId.get(id);
+        const el = nodeEls.get(id);
+        if (!node || !el) continue;
+        el.style.left = `${node.x}px`;
+        el.style.top = `${node.y}px`;
+        el.style.width = `${node.w}px`;
+        el.style.height = `${node.h}px`;
+      }
+    } else {
+      for (const node of state.nodes) {
+        const el = nodeEls.get(node.id);
+        if (!el) continue;
+        el.style.left = `${node.x}px`;
+        el.style.top = `${node.y}px`;
+        el.style.width = `${node.w}px`;
+        el.style.height = `${node.h}px`;
+      }
+    }
+    updateEdgesLive();
   }
 
   function renderNodes() {
     nodesLayer.innerHTML = '';
-    const ordered = [...state.nodes].sort((a, b) => (a.type === 'group' ? 0 : 1) - (b.type === 'group' ? 0 : 1));
+    nodeEls.clear();
+    const ordered = state.nodes
+      .map((n, idx) => ({ n, idx }))
+      .sort((a, b) => ((a.n.type === 'group' ? 0 : 1) - (b.n.type === 'group' ? 0 : 1)) || ((a.n.zIndex ?? 0) - (b.n.zIndex ?? 0)) || (a.idx - b.idx))
+      .map(entry => entry.n);
     const groupsById = new Map(state.nodes.filter(n => n.type === 'group').map(g => [g.id, g]));
     const pagesById = new Map(vaultNotes().map(p => [p.id, p]));
 
     for (const node of ordered) {
       const el = document.createElement('div');
       const selected = state.selectedNode === node.id;
-      const pal = nodeColorStyle(node.color);
+      const spawning = node.id === lastSpawnedId;
+      const pal = resolveNodeStyle(node);
       const linkedPage = node.linkedPageId ? pagesById.get(node.linkedPageId) : null;
       const parentGroup = node.parentGroupId ? groupsById.get(node.parentGroupId) : null;
       const attachedCount = node.type === 'group' ? state.nodes.filter(n => n.parentGroupId === node.id).length : 0;
       const svgShape = isSvgShape(node.type);
+      const isTable = node.type === 'shape-table' || node.type === 'shape-table-header';
+      const isFreehand = node.type === 'shape-freehand';
 
-      el.className = `canvas-node type-${node.type} ${svgShape ? 'is-shape-node' : ''} ${selected ? 'is-selected' : ''}`;
+      el.className = `canvas-node type-${node.type} ${svgShape ? 'is-shape-node' : ''} ${isTable ? 'is-table-node' : ''} ${node.shadow ? 'has-shadow' : ''} ${selected ? 'is-selected' : ''} ${spawning ? 'is-spawning' : ''}`;
+      if (spawning) {
+        lastSpawnedId = null;
+        el.addEventListener('animationend', () => el.classList.remove('is-spawning'), { once: true });
+      }
       el.dataset.id = node.id;
       el.style.left = `${node.x}px`;
       el.style.top = `${node.y}px`;
       el.style.width = `${node.w}px`;
       el.style.height = `${node.h}px`;
 
-      if (svgShape) {
+      if (isTable) {
+        const tbl = node.table || makeTableData(3, 3, node.type === 'shape-table-header');
+        node.table = tbl;
+        el.style.border = pal.strokeNone ? '1.5px solid transparent' : `1.5px solid ${pal.border}`;
+        el.style.background = pal.fillNone ? 'transparent' : pal.bg;
+        el.style.setProperty('--table-header-bg', `color-mix(in srgb, ${pal.strokeNone ? 'var(--line-strong)' : pal.border} 18%, var(--card))`);
+        const rowsHtml = tbl.cells.map((row, r) => {
+          const tag = tbl.headerRow && r === 0 ? 'th' : 'td';
+          return `<tr>${row.map((val, c) => `<${tag} data-cell-r="${r}" data-cell-c="${c}">${h(val)}</${tag}>`).join('')}</tr>`;
+        }).join('');
+        el.innerHTML = `
+          <table class="canvas-table-grid"><tbody>${rowsHtml}</tbody></table>
+          ${renderPortElements()}
+          ${opts.readOnly ? '' : '<span class="canvas-resize" title="Drag to resize"></span>'}
+        `;
+        el.querySelectorAll('td, th').forEach(cell => {
+          cell.addEventListener('dblclick', ev => {
+            ev.stopPropagation();
+            if (opts.readOnly) return;
+            pushHistory();
+            const r = Number(cell.dataset.cellR);
+            const c = Number(cell.dataset.cellC);
+            const prev = tbl.cells[r]?.[c] ?? '';
+            cell.contentEditable = 'true';
+            cell.focus();
+            const range = document.createRange();
+            range.selectNodeContents(cell);
+            const sel = window.getSelection();
+            sel?.removeAllRanges();
+            sel?.addRange(range);
+            const finish = save => {
+              cell.contentEditable = 'false';
+              if (save) {
+                tbl.cells[r][c] = cell.textContent.slice(0, 140);
+                emitChange();
+              } else {
+                cell.textContent = prev;
+              }
+            };
+            const stopPtr = pe => pe.stopPropagation();
+            cell.addEventListener('pointerdown', stopPtr);
+            cell.addEventListener('keydown', ke => {
+              ke.stopPropagation();
+              if (ke.key === 'Enter' && !ke.isComposing) { ke.preventDefault(); finish(true); }
+              if (ke.key === 'Escape') { ke.preventDefault(); finish(false); }
+            });
+            cell.addEventListener('blur', () => {
+              cell.removeEventListener('pointerdown', stopPtr);
+              finish(true);
+            }, { once: true });
+          });
+        });
+      } else if (isFreehand) {
         el.style.background = 'transparent';
         el.style.border = 'none';
-        const pad = node.type === 'shape-diamond' ? '16px 22px' : node.type === 'shape-callout' ? '8px 12px 24px' : '8px 14px';
         el.innerHTML = `
-          ${shapeBackgroundSvg(node.type, pal.bg, pal.border)}
-          <div class="canvas-shape-content" style="padding: ${pad};">
-            <div class="canvas-node-title" style="white-space: normal;">${h(node.title)}</div>
-            ${node.body ? `<p class="canvas-node-body" style="margin-top: 2px;">${h(node.body)}</p>` : ''}
+          ${shapeBackgroundSvg(node.type, 'none', pal.border, node)}
+          ${renderPortElements()}
+          ${opts.readOnly ? '' : '<span class="canvas-resize" title="Drag to resize"></span>'}
+        `;
+      } else if (svgShape) {
+        el.style.background = 'transparent';
+        el.style.border = 'none';
+        const showLabel = !['shape-hline', 'shape-vline', 'shape-brace-left', 'shape-brace-right', 'shape-zigzag'].includes(node.type);
+        const pad = node.type === 'shape-diamond' ? '16px 22px' : (node.type === 'shape-callout' || node.type === 'shape-callout-left') ? '8px 12px 24px' : (node.type === 'shape-actor' || node.type === 'shape-user') ? '0 4px 4px' : '8px 14px';
+        const alignStyle = (node.type === 'shape-actor' || node.type === 'shape-user') ? 'justify-content:flex-end;' : '';
+        el.innerHTML = `
+          ${shapeBackgroundSvg(node.type, pal.bg, pal.border, node)}
+          ${showLabel ? `<div class="canvas-shape-content" style="padding: ${pad}; ${alignStyle}">
+            <div class="canvas-node-title" style="white-space: normal; ${node.type === 'shape-heading' ? 'font-size:.95rem;font-weight:750;' : ''}">${h(node.title)}</div>
+            ${node.body ? `<p class="canvas-node-body" style="margin-top: 2px; white-space: pre-line;">${h(node.body)}</p>` : ''}
             ${linkedPage ? `<button type="button" class="canvas-node-link-pill" data-open-linked>${h(linkedPage.title)} ↗</button>` : ''}
-          </div>
+          </div>` : ''}
           ${renderPortElements()}
           ${opts.readOnly ? '' : '<span class="canvas-resize" title="Drag to resize"></span>'}
         `;
       } else {
         el.style.borderRadius = node.type === 'process' ? '18px' : '14px';
-        el.style.border = node.type === 'group' ? `1.5px dashed ${pal.border}` : `1.5px solid ${pal.border}`;
-        el.style.background = node.type === 'group' ? `color-mix(in srgb, ${pal.border} 7%, transparent)` : pal.bg;
+        el.style.border = pal.strokeNone
+          ? '1.5px solid transparent'
+          : node.type === 'group' ? `1.5px dashed ${pal.border}` : `1.5px solid ${pal.border}`;
+        el.style.background = pal.fillNone
+          ? 'transparent'
+          : node.type === 'group' ? `color-mix(in srgb, ${pal.border} 7%, transparent)` : pal.bg;
         el.style.boxShadow = node.type === 'group' ? 'none' : '0 2px 10px rgb(0 0 0 / .05)';
         el.style.padding = '10px 12px';
         el.innerHTML = `
@@ -1072,13 +1813,20 @@ export function mountCanvasEditor(container, initialOptions) {
         if (e.button === 2 || e.target.closest('.canvas-port') || e.target.closest('.canvas-resize') || e.target.closest('[data-open-linked]')) return;
         e.stopPropagation();
         closeContextMenu();
-        state.selectedNode = node.id; state.selectedEdge = null; render();
+        cancelCameraAnim();
+        cancelSettleAnim(true);
+        if (state.selectedNode !== node.id || state.selectedEdge !== null) {
+          state.selectedNode = node.id;
+          state.selectedEdge = null;
+          syncSelectionUI();
+        }
         if (opts.readOnly) return;
         const startClient = { x: e.clientX, y: e.clientY };
         const startPos = { x: node.x, y: node.y };
         const attachedChildren = node.type === 'group'
           ? state.nodes.filter(n => n.parentGroupId === node.id).map(n => ({ node: n, x: n.x, y: n.y }))
           : [];
+        const movedIds = [node.id, ...attachedChildren.map(c => c.node.id)];
         let moved = false;
 
         const onMove = ev => {
@@ -1088,37 +1836,98 @@ export function mountCanvasEditor(container, initialOptions) {
             moved = true;
             isInteracting = true;
             pushHistory();
+            el.classList.add('is-dragging');
           }
-          node.x = snapVal(startPos.x + dx);
-          node.y = snapVal(startPos.y + dy);
-          const deltaX = node.x - startPos.x, deltaY = node.y - startPos.y;
-          for (const c of attachedChildren) { c.node.x = c.x + deltaX; c.node.y = c.y + deltaY; }
-          syncLivePositions();
-          if (moved) updateDwellCandidate(node);
+          if (!moved) return;
+          node.x = startPos.x + dx;
+          node.y = startPos.y + dy;
+          for (const c of attachedChildren) { c.node.x = c.x + dx; c.node.y = c.y + dy; }
+          scheduleLiveSync(movedIds);
+          updateDwellCandidate(node);
         };
 
-        const onUp = () => {
+        const onUp = ev => {
           isInteracting = false;
+          el.classList.remove('is-dragging');
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
-          let changed = moved;
+          window.removeEventListener('pointercancel', onUp);
+          let structureChanged = false;
           if (dwell.ready && dwell.groupId && dwell.cardIds.length) {
             const targetGroup = state.nodes.find(n => n.id === dwell.groupId);
             for (const cid of dwell.cardIds) { const child = state.nodes.find(n => n.id === cid); if (child) child.parentGroupId = dwell.groupId; }
             showToast(`Attached to “${targetGroup?.title || 'Domain'}”`);
-            changed = true;
+            structureChanged = true;
           } else if (moved && node.type !== 'group' && node.parentGroupId) {
             const currentParent = state.nodes.find(g => g.id === node.parentGroupId);
-            if (currentParent && !rectsOverlap(currentParent, node)) { node.parentGroupId = ''; showToast(`Detached from “${currentParent.title}”`); changed = true; }
+            if (currentParent && !rectsOverlap(currentParent, node)) { node.parentGroupId = ''; showToast(`Detached from “${currentParent.title}”`); structureChanged = true; }
           }
           clearDwellUI();
-          if (changed) { render(); emitChange(); }
+          if (!moved) {
+            if (structureChanged) { render(); emitChange(); }
+            return;
+          }
+          const targetX = ev.shiftKey ? Math.round(node.x) : snapVal(node.x);
+          const targetY = ev.shiftKey ? Math.round(node.y) : snapVal(node.y);
+          const childTargets = attachedChildren.map(c => ({
+            node: c.node,
+            fromX: c.node.x,
+            fromY: c.node.y,
+            toX: c.x + (targetX - startPos.x),
+            toY: c.y + (targetY - startPos.y),
+          }));
+          const finishSettle = () => {
+            node.x = targetX;
+            node.y = targetY;
+            for (const c of childTargets) { c.node.x = c.toX; c.node.y = c.toY; }
+            if (structureChanged) render();
+            else syncLivePositions(movedIds);
+            emitChange();
+          };
+          if ((Math.abs(targetX - node.x) > 0.5 || Math.abs(targetY - node.y) > 0.5) && !prefersReducedMotion()) {
+            const fromX = node.x;
+            const fromY = node.y;
+            const startTime = performance.now();
+            const duration = isStandardMotion() ? 160 : 210;
+            const overshoot = isStandardMotion() ? 0 : 0.08;
+            activeSettleFinish = finishSettle;
+            const tick = now => {
+              if (destroyed) { settleAnimRaf = null; activeSettleFinish = null; return; }
+              const rawT = Math.min(1, (now - startTime) / duration);
+              let progress;
+              if (overshoot > 0) {
+                const inv = 1 - rawT;
+                progress = 1 - Math.pow(inv, 3) + Math.sin(rawT * Math.PI) * overshoot * inv;
+              } else {
+                progress = 1 - Math.pow(1 - rawT, 2.6);
+              }
+              node.x = fromX + (targetX - fromX) * progress;
+              node.y = fromY + (targetY - fromY) * progress;
+              for (const c of childTargets) {
+                c.node.x = c.fromX + (c.toX - c.fromX) * progress;
+                c.node.y = c.fromY + (c.toY - c.fromY) * progress;
+              }
+              syncLivePositions(movedIds);
+              if (rawT < 1) {
+                settleAnimRaf = requestAnimationFrame(tick);
+              } else {
+                settleAnimRaf = null;
+                activeSettleFinish = null;
+                finishSettle();
+              }
+            };
+            settleAnimRaf = requestAnimationFrame(tick);
+          } else {
+            finishSettle();
+          }
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
       });
 
       el.addEventListener('dblclick', e => {
+        if (e.target.closest('td, th')) return;
         e.stopPropagation();
         if (opts.readOnly) return;
         const titleEl = el.querySelector('.canvas-node-title');
@@ -1152,19 +1961,34 @@ export function mountCanvasEditor(container, initialOptions) {
       el.querySelector('.canvas-resize')?.addEventListener('pointerdown', e => {
         e.stopPropagation();
         if (opts.readOnly) return;
+        cancelCameraAnim();
+        cancelSettleAnim(true);
+        isInteracting = true;
+        pushHistory();
         const start = { x: e.clientX, y: e.clientY, w: node.w, h: node.h };
         const onMove = ev => {
-          node.w = Math.max(110, snapVal(start.w + (ev.clientX - start.x) / state.zoom));
-          node.h = Math.max(50, snapVal(start.h + (ev.clientY - start.y) / state.zoom));
-          syncLivePositions();
+          node.w = Math.max(110, start.w + (ev.clientX - start.x) / state.zoom);
+          node.h = Math.max(50, start.h + (ev.clientY - start.y) / state.zoom);
+          scheduleLiveSync([node.id]);
         };
-        const onUp = () => {
+        const onUp = ev => {
+          isInteracting = false;
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          if (!ev.shiftKey) {
+            node.w = Math.max(110, snapVal(node.w));
+            node.h = Math.max(50, snapVal(node.h));
+          } else {
+            node.w = Math.max(110, Math.round(node.w));
+            node.h = Math.max(50, Math.round(node.h));
+          }
+          syncLivePositions([node.id]);
           emitChange();
         };
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
       });
 
       el.querySelectorAll('.canvas-port').forEach(port => {
@@ -1220,6 +2044,7 @@ export function mountCanvasEditor(container, initialOptions) {
         });
       });
 
+      nodeEls.set(node.id, el);
       nodesLayer.append(el);
     }
   }
@@ -1237,6 +2062,7 @@ export function mountCanvasEditor(container, initialOptions) {
       const parentGroup = node.parentGroupId ? state.nodes.find(g => g.id === node.parentGroupId) : null;
       const pages = vaultNotes();
       const ro = opts.readOnly ? 'disabled' : '';
+      const isTable = node.type === 'shape-table' || node.type === 'shape-table-header';
       body.innerHTML = `
         <label class="canvas-insp-field">
           <span class="canvas-insp-label">Title</span>
@@ -1247,6 +2073,22 @@ export function mountCanvasEditor(container, initialOptions) {
           <span class="canvas-insp-label">Badge / Lifecycle</span>
           <input data-insp-badge type="text" class="canvas-insp-input" value="${h(node.badge || '')}" placeholder="Active, Plan, Domain…" ${ro} />
         </label>` : ''}
+        ${isTable ? `
+        <div class="canvas-insp-field">
+          <span class="canvas-insp-label">Table structure</span>
+          <div class="canvas-insp-row">
+            <button type="button" class="canvas-insp-btn" data-table-add-row ${ro}>+ Row</button>
+            <button type="button" class="canvas-insp-btn" data-table-del-row ${ro}>− Row</button>
+          </div>
+          <div class="canvas-insp-row">
+            <button type="button" class="canvas-insp-btn" data-table-add-col ${ro}>+ Col</button>
+            <button type="button" class="canvas-insp-btn" data-table-del-col ${ro}>− Col</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:.6875rem;color:var(--text-2);cursor:pointer;margin-top:2px;">
+            <input type="checkbox" data-table-header-toggle ${node.table?.headerRow ? 'checked' : ''} ${ro} />
+            Header row
+          </label>
+        </div>` : ''}
         <label class="canvas-insp-field">
           <span class="canvas-insp-label">Linked Skrih Page</span>
           <select data-insp-page class="canvas-insp-select" ${ro}>
@@ -1255,7 +2097,7 @@ export function mountCanvasEditor(container, initialOptions) {
           </select>
         </label>
         ${node.linkedPageId ? `<button type="button" class="canvas-insp-btn canvas-insp-btn--accent" data-insp-open-page>Open Linked Page ↗</button>` : ''}
-        ${node.type !== 'group' ? `
+        ${node.type !== 'group' && !isTable && node.type !== 'shape-freehand' ? `
         <div class="canvas-insp-field">
           <span class="canvas-insp-label">Domain attachment</span>
           <div class="canvas-insp-row" style="align-items: center;">
@@ -1273,15 +2115,103 @@ export function mountCanvasEditor(container, initialOptions) {
             ${Object.entries(CANVAS_COLORS).map(([key, val]) => `<button type="button" data-insp-color="${key}" title="${val.label}" class="canvas-insp-swatch ${node.color === key ? 'is-active' : ''}" style="background: ${val.border};" ${ro}></button>`).join('')}
           </div>
         </div>
-        ${opts.readOnly ? '' : '<button type="button" class="canvas-insp-btn canvas-insp-btn--danger" data-insp-delete>Remove</button>'}
+        <div class="canvas-insp-field">
+          <span class="canvas-insp-label">Fill & Stroke</span>
+          <div class="canvas-insp-row">
+            <button type="button" class="canvas-insp-btn" data-insp-fill-none ${ro}>${node.fill === 'none' ? 'Restore Fill' : 'No Fill'}</button>
+            <button type="button" class="canvas-insp-btn" data-insp-stroke-none ${ro}>${node.stroke === 'none' ? 'Restore Line' : 'No Border'}</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:.6875rem;color:var(--text-2);cursor:pointer;margin-top:2px;">
+            <input type="checkbox" data-insp-shadow ${node.shadow ? 'checked' : ''} ${ro} />
+            Drop shadow
+          </label>
+        </div>
+        ${opts.readOnly ? '' : `
+        <div class="canvas-insp-row">
+          <button type="button" class="canvas-insp-btn" data-insp-front>Front</button>
+          <button type="button" class="canvas-insp-btn" data-insp-back>Back</button>
+        </div>
+        <button type="button" class="canvas-insp-btn canvas-insp-btn--danger" data-insp-delete>Remove</button>`}
       `;
-      q('[data-insp-title]', body)?.addEventListener('input', e => { node.title = e.target.value; renderNodes(); emitChange(); });
-      q('[data-insp-badge]', body)?.addEventListener('input', e => { node.badge = e.target.value; renderNodes(); emitChange(); });
-      q('[data-insp-body]', body)?.addEventListener('input', e => { node.body = e.target.value; renderNodes(); emitChange(); });
+      q('[data-insp-title]', body)?.addEventListener('input', e => { node.title = e.target.value; patchNodeVisuals(node); emitChange(); });
+      q('[data-insp-badge]', body)?.addEventListener('input', e => {
+        node.badge = e.target.value;
+        const badgeEl = nodeEls.get(node.id)?.querySelector('.canvas-node-badge');
+        if (badgeEl && node.badge) badgeEl.textContent = node.badge;
+        else renderNodes();
+        emitChange();
+      });
+      q('[data-insp-body]', body)?.addEventListener('input', e => {
+        node.body = e.target.value;
+        const bodyEl = nodeEls.get(node.id)?.querySelector('.canvas-node-body');
+        if (bodyEl && node.body) bodyEl.textContent = node.body;
+        else renderNodes();
+        emitChange();
+      });
       q('[data-insp-page]', body)?.addEventListener('change', e => { node.linkedPageId = e.target.value; render(); emitChange(); });
       q('[data-insp-open-page]', body)?.addEventListener('click', () => opts.onOpenNote?.(node.linkedPageId));
       q('[data-insp-detach]', body)?.addEventListener('click', () => { node.parentGroupId = ''; render(); emitChange(); });
-      body.querySelectorAll('[data-insp-color]').forEach(btn => btn.addEventListener('click', () => { node.color = btn.dataset.inspColor; render(); emitChange(); }));
+      body.querySelectorAll('[data-insp-color]').forEach(btn => btn.addEventListener('click', () => {
+        node.color = btn.dataset.inspColor;
+        delete node.fill;
+        delete node.stroke;
+        body.querySelectorAll('[data-insp-color]').forEach(b => b.classList.toggle('is-active', b === btn));
+        patchNodeVisuals(node);
+        emitChange();
+      }));
+      q('[data-insp-fill-none]', body)?.addEventListener('click', () => {
+        pushHistory();
+        if (node.fill === 'none') delete node.fill; else node.fill = 'none';
+        patchNodeVisuals(node); renderInspector(); emitChange();
+      });
+      q('[data-insp-stroke-none]', body)?.addEventListener('click', () => {
+        pushHistory();
+        if (node.stroke === 'none') delete node.stroke; else node.stroke = 'none';
+        patchNodeVisuals(node); renderInspector(); emitChange();
+      });
+      q('[data-insp-shadow]', body)?.addEventListener('change', e => {
+        pushHistory();
+        if (e.target.checked) node.shadow = true; else delete node.shadow;
+        patchNodeVisuals(node); emitChange();
+      });
+      q('[data-insp-front]', body)?.addEventListener('click', bringToFront);
+      q('[data-insp-back]', body)?.addEventListener('click', sendToBack);
+      q('[data-table-add-row]', body)?.addEventListener('click', () => {
+        if (!node.table || node.table.rows >= 12) return;
+        pushHistory();
+        node.table.rows += 1;
+        node.table.cells.push(new Array(node.table.cols).fill(''));
+        node.h = Math.max(node.h, node.table.rows * 34);
+        renderNodes(); renderEdges(); emitChange();
+      });
+      q('[data-table-del-row]', body)?.addEventListener('click', () => {
+        if (!node.table || node.table.rows <= 1) return;
+        pushHistory();
+        node.table.rows -= 1;
+        node.table.cells.pop();
+        renderNodes(); renderEdges(); emitChange();
+      });
+      q('[data-table-add-col]', body)?.addEventListener('click', () => {
+        if (!node.table || node.table.cols >= 10) return;
+        pushHistory();
+        node.table.cols += 1;
+        node.table.cells.forEach((row, r) => row.push(node.table.headerRow && r === 0 ? `Col ${node.table.cols}` : ''));
+        node.w = Math.max(node.w, node.table.cols * 88);
+        renderNodes(); renderEdges(); emitChange();
+      });
+      q('[data-table-del-col]', body)?.addEventListener('click', () => {
+        if (!node.table || node.table.cols <= 1) return;
+        pushHistory();
+        node.table.cols -= 1;
+        node.table.cells.forEach(row => row.pop());
+        renderNodes(); renderEdges(); emitChange();
+      });
+      q('[data-table-header-toggle]', body)?.addEventListener('change', e => {
+        if (!node.table) return;
+        pushHistory();
+        node.table.headerRow = e.target.checked;
+        renderNodes(); emitChange();
+      });
       q('[data-insp-delete]', body)?.addEventListener('click', deleteSelected);
       return;
     }
@@ -1384,17 +2314,16 @@ export function mountCanvasEditor(container, initialOptions) {
   }
 
   function fitToView() {
-    if (!state.nodes.length) { state.panX = 24; state.panY = 24; state.zoom = 1; applyTransform(); emitChange(); return; }
+    if (!state.nodes.length) { animateCameraTo(24, 24, 1, 340); return; }
     const rect = viewportEl.getBoundingClientRect();
     const minX = Math.min(...state.nodes.map(n => n.x)) - 36;
     const minY = Math.min(...state.nodes.map(n => n.y)) - 36;
     const maxX = Math.max(...state.nodes.map(n => n.x + n.w)) + 36;
     const maxY = Math.max(...state.nodes.map(n => n.y + n.h)) + 48;
-    state.zoom = Math.max(0.45, Math.min(1.15, Math.min(rect.width / Math.max(1, maxX - minX), rect.height / Math.max(1, maxY - minY))));
-    state.panX = (rect.width - (maxX - minX) * state.zoom) / 2 - minX * state.zoom;
-    state.panY = (rect.height - (maxY - minY) * state.zoom) / 2 - minY * state.zoom;
-    applyTransform();
-    emitChange();
+    const targetZoom = Math.max(0.45, Math.min(1.15, Math.min(rect.width / Math.max(1, maxX - minX), rect.height / Math.max(1, maxY - minY))));
+    const targetPanX = (rect.width - (maxX - minX) * targetZoom) / 2 - minX * targetZoom;
+    const targetPanY = (rect.height - (maxY - minY) * targetZoom) / 2 - minY * targetZoom;
+    animateCameraTo(targetPanX, targetPanY, targetZoom, 340);
   }
 
   function render() {
@@ -1403,6 +2332,7 @@ export function mountCanvasEditor(container, initialOptions) {
     renderNodes();
     renderEdges();
     renderInspector();
+    syncToolbarState();
   }
 
   // Palette drag & click
@@ -1418,7 +2348,7 @@ export function mountCanvasEditor(container, initialOptions) {
   // Board drop target
   viewportEl.addEventListener('dragover', e => {
     if (opts.readOnly) return;
-    if (e.dataTransfer.types.includes('application/x-skrih-canvas-add') || e.dataTransfer.types.includes('application/x-skrih-canvas-page')) {
+    if (e.dataTransfer.types.includes('application/x-skrih-canvas-add') || e.dataTransfer.types.includes('application/x-skrih-canvas-page') || e.dataTransfer.types.includes('application/x-skrih-canvas-scratch')) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';
       viewportEl.classList.add('is-board-drop');
@@ -1430,40 +2360,147 @@ export function mountCanvasEditor(container, initialOptions) {
     if (opts.readOnly) return;
     const addType = e.dataTransfer.getData('application/x-skrih-canvas-add');
     const pageId = e.dataTransfer.getData('application/x-skrih-canvas-page');
-    if (!addType && !pageId) return;
+    const scratchIdx = e.dataTransfer.getData('application/x-skrih-canvas-scratch');
+    if (!addType && !pageId && scratchIdx === '') return;
     e.preventDefault();
     const pt = clientToWorld(e.clientX, e.clientY);
-    if (addType === 'free-arrow') addFreeArrow(snapVal(pt.x), snapVal(pt.y));
-    else if (addType) addNode(addType, { x: snapVal(pt.x - 90), y: snapVal(pt.y - 45) });
-    else if (pageId) {
+    if (scratchIdx !== '') {
+      const entry = state.scratchpad[Number(scratchIdx)];
+      if (entry) addNode(entry.type, { ...(entry.template || {}), x: snapVal(pt.x - 80), y: snapVal(pt.y - 45) });
+    } else if (addType?.startsWith('free-')) {
+      addNode(addType, { x: snapVal(pt.x), y: snapVal(pt.y) });
+    } else if (addType) {
+      addNode(addType, { x: snapVal(pt.x - 90), y: snapVal(pt.y - 45) });
+    } else if (pageId) {
       const page = vaultNotes().find(p => p.id === pageId);
       if (page) addPageReference(page, { x: snapVal(pt.x - 110), y: snapVal(pt.y - 50) });
     }
   });
 
-  // Board pan & right-click context menu
+  // Scratchpad drop target & pin button
+  const scratchDrop = q('[data-canvas-scratchpad-drop]');
+  scratchDrop?.addEventListener('dragover', e => {
+    if (opts.readOnly) return;
+    if (e.dataTransfer.types.includes('application/x-skrih-canvas-add')) {
+      e.preventDefault();
+      scratchDrop.classList.add('is-dragover');
+    }
+  });
+  scratchDrop?.addEventListener('dragleave', () => scratchDrop.classList.remove('is-dragover'));
+  scratchDrop?.addEventListener('drop', e => {
+    scratchDrop.classList.remove('is-dragover');
+    if (opts.readOnly) return;
+    const type = e.dataTransfer.getData('application/x-skrih-canvas-add');
+    if (!type) return;
+    e.preventDefault();
+    const meta = LIB_ITEMS_BY_ID.get(type);
+    state.scratchpad.push({ type, label: meta?.label || type, template: {} });
+    writeScratchpad(state.scratchpad);
+    renderScratchpad();
+    showToast(`Pinned “${meta?.label || type}” to Scratchpad`);
+  });
+  q('[data-canvas-pin-selected]')?.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    if (!node) { showToast('Select a card or shape on the canvas first to pin it'); return; }
+    state.scratchpad.push({
+      type: node.type,
+      label: node.title || node.type,
+      template: {
+        title: node.title, badge: node.badge, color: node.color, body: node.body,
+        w: node.w, h: node.h,
+        ...(node.fill ? { fill: node.fill } : {}),
+        ...(node.stroke ? { stroke: node.stroke } : {}),
+        ...(node.shadow ? { shadow: true } : {}),
+        ...(node.table ? { table: structuredClone(node.table) } : {}),
+        ...(node.points ? { points: structuredClone(node.points) } : {}),
+      },
+    });
+    writeScratchpad(state.scratchpad);
+    renderScratchpad();
+    showToast(`Pinned “${node.title}” to Scratchpad`);
+  });
+
+  // Board pan, freehand sketch & right-click context menu
   viewportEl.addEventListener('pointerdown', e => {
     if (e.button === 2 || e.target.closest('.canvas-node') || e.target.closest('.canvas-edge-label') || e.target.closest('.canvas-dock') || e.target.closest('.canvas-edge-handle') || e.target.closest('.canvas-edge-ghost')) return;
     closeContextMenu();
     closeShapesPopover();
-    state.selectedNode = null;
-    state.selectedEdge = null;
-    render();
+    closeToolPopover();
+    cancelCameraAnim();
+
+    if (state.drawMode && !opts.readOnly) {
+      e.preventDefault();
+      const rawPts = [clientToWorld(e.clientX, e.clientY)];
+      const strokeCol = CANVAS_COLORS[state.defaultStroke]?.border || 'var(--orange)';
+      draftEdge.removeAttribute('hidden');
+      draftEdge.setAttribute('stroke', strokeCol);
+      draftEdge.setAttribute('stroke-width', '2.5');
+      draftEdge.setAttribute('stroke-dasharray', 'none');
+      draftEdge.setAttribute('stroke-linecap', 'round');
+      draftEdge.setAttribute('d', `M ${rawPts[0].x} ${rawPts[0].y}`);
+      const onDrawMove = ev => {
+        const pt = clientToWorld(ev.clientX, ev.clientY);
+        const last = rawPts[rawPts.length - 1];
+        if (Math.hypot(pt.x - last.x, pt.y - last.y) < 3) return;
+        rawPts.push(pt);
+        let d = `M ${rawPts[0].x} ${rawPts[0].y}`;
+        for (let i = 1; i < rawPts.length; i++) d += ` L ${rawPts[i].x} ${rawPts[i].y}`;
+        draftEdge.setAttribute('d', d);
+      };
+      const onDrawUp = () => {
+        window.removeEventListener('pointermove', onDrawMove);
+        window.removeEventListener('pointerup', onDrawUp);
+        window.removeEventListener('pointercancel', onDrawUp);
+        draftEdge.setAttribute('hidden', '');
+        draftEdge.setAttribute('stroke-dasharray', '5 4');
+        draftEdge.setAttribute('stroke-width', '2');
+        draftEdge.setAttribute('stroke', 'var(--orange)');
+        if (rawPts.length < 2) return;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of rawPts) {
+          if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+        }
+        const pad = 10;
+        const x = minX - pad;
+        const y = minY - pad;
+        const w = Math.max(24, maxX - minX + pad * 2);
+        const hBox = Math.max(24, maxY - minY + pad * 2);
+        const norm = rawPts.map(p => [Number(((p.x - x) / w).toFixed(4)), Number(((p.y - y) / hBox).toFixed(4))]);
+        addNode('shape-freehand', { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(hBox), color: state.defaultStroke, fill: 'none', points: norm });
+      };
+      window.addEventListener('pointermove', onDrawMove);
+      window.addEventListener('pointerup', onDrawUp);
+      window.addEventListener('pointercancel', onDrawUp);
+      return;
+    }
+
+    if (state.selectedNode !== null || state.selectedEdge !== null) {
+      state.selectedNode = null;
+      state.selectedEdge = null;
+      syncSelectionUI();
+    }
     viewportEl.classList.add('is-panning');
     const start = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
     const onMove = ev => {
       state.panX = start.panX + (ev.clientX - start.x);
       state.panY = start.panY + (ev.clientY - start.y);
-      applyTransform();
+      if (panRaf == null) {
+        panRaf = requestAnimationFrame(() => { panRaf = null; applyTransform(); });
+      }
     };
     const onUp = () => {
       viewportEl.classList.remove('is-panning');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (panRaf != null) { cancelAnimationFrame(panRaf); panRaf = null; applyTransform(); }
       emitChange();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
 
   viewportEl.addEventListener('contextmenu', e => {
@@ -1485,21 +2522,69 @@ export function mountCanvasEditor(container, initialOptions) {
   viewportEl.addEventListener('wheel', e => {
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
+      if (cameraAnimRaf != null) {
+        cancelAnimationFrame(cameraAnimRaf);
+        cameraAnimRaf = null;
+        viewportEl.classList.remove('is-animating-camera');
+      }
       const factor = Math.exp(-e.deltaY * 0.006);
       const rect = viewportEl.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      const nextZoom = Math.max(0.25, Math.min(2.5, state.zoom * factor));
-      state.panX = mx - (mx - state.panX) * (nextZoom / state.zoom);
-      state.panY = my - (my - state.panY) * (nextZoom / state.zoom);
-      state.zoom = nextZoom;
+      const baseZoom = wheelZoomTarget ? wheelZoomTarget.zoom : state.zoom;
+      const nextZoom = Math.max(0.25, Math.min(2.5, baseZoom * factor));
+      if (prefersReducedMotion()) {
+        state.panX = mx - (mx - state.panX) * (nextZoom / state.zoom);
+        state.panY = my - (my - state.panY) * (nextZoom / state.zoom);
+        state.zoom = nextZoom;
+        applyTransform();
+        emitChange();
+        return;
+      }
+      wheelZoomTarget = { zoom: nextZoom, mx, my };
+      if (wheelZoomRaf == null) {
+        let lastTime = performance.now();
+        viewportEl.classList.add('is-animating-camera');
+        const step = now => {
+          if (destroyed || !wheelZoomTarget) {
+            wheelZoomRaf = null;
+            viewportEl.classList.remove('is-animating-camera');
+            return;
+          }
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+          lastTime = now;
+          const alpha = 1 - Math.exp(-dt * 22);
+          const { zoom: targetZoom, mx: focalX, my: focalY } = wheelZoomTarget;
+          const diff = targetZoom - state.zoom;
+          const stepped = Math.abs(diff) < 0.0015 ? targetZoom : state.zoom + diff * alpha;
+          state.panX = focalX - (focalX - state.panX) * (stepped / state.zoom);
+          state.panY = focalY - (focalY - state.panY) * (stepped / state.zoom);
+          state.zoom = stepped;
+          applyTransform();
+          if (stepped !== targetZoom) {
+            wheelZoomRaf = requestAnimationFrame(step);
+          } else {
+            wheelZoomRaf = null;
+            wheelZoomTarget = null;
+            viewportEl.classList.remove('is-animating-camera');
+            emitChange();
+          }
+        };
+        wheelZoomRaf = requestAnimationFrame(step);
+      }
     } else {
-      // Two-finger trackpad scroll pans smoothly in both axes
+      cancelCameraAnim();
+      // Two-finger trackpad scroll pans smoothly in both axes (coalesced per frame)
       state.panX -= e.deltaX;
       state.panY -= e.deltaY;
+      if (panRaf == null) {
+        panRaf = requestAnimationFrame(() => {
+          panRaf = null;
+          applyTransform();
+          emitChange();
+        });
+      }
     }
-    applyTransform();
-    emitChange();
   }, { passive: false });
 
   // Sidebar resize + minimize/expand
@@ -1527,24 +2612,256 @@ export function mountCanvasEditor(container, initialOptions) {
   bindResizer(q('[data-canvas-resizer-left]'), 'left');
   bindResizer(q('[data-canvas-resizer-right]'), 'right');
 
+  function openToolPopover(key, anchorEl, renderContent) {
+    closeContextMenu();
+    closeShapesPopover();
+    if (activeToolPopoverKey === key && !toolPopover.hidden) { closeToolPopover(); return; }
+    activeToolPopoverKey = key;
+    toolPopover.innerHTML = '';
+    renderContent(toolPopover);
+    toolPopover.hidden = false;
+    const stageRect = q('.canvas-board-wrap').getBoundingClientRect();
+    const anchorRect = anchorEl.getBoundingClientRect();
+    const popW = toolPopover.offsetWidth || 180;
+    const left = Math.max(8, Math.min(anchorRect.left - stageRect.left, stageRect.width - popW - 8));
+    const top = Math.max(8, anchorRect.bottom - stageRect.top + 6);
+    toolPopover.style.left = `${left}px`;
+    toolPopover.style.top = `${top}px`;
+  }
+
+  function applyAutoLayout(mode) {
+    if (opts.readOnly) return;
+    const coords = autoLayoutNodes(state.nodes, state.edges, mode);
+    if (!coords.length) return;
+    pushHistory();
+    const byId = new Map(state.nodes.map(n => [n.id, n]));
+    for (const c of coords) {
+      const node = byId.get(c.id);
+      if (node) { node.x = c.x; node.y = c.y; }
+    }
+    syncLivePositions();
+    fitToView();
+    emitChange();
+    showToast(`Arranged canvas (${mode})`);
+  }
+
+  q('[data-canvas-toggle-left]').addEventListener('click', () => { state.leftCollapsed = !state.leftCollapsed; applySidebarSizes(); });
   q('[data-canvas-min-left]').addEventListener('click', () => { state.leftCollapsed = true; applySidebarSizes(); });
   q('[data-canvas-expand-left]').addEventListener('click', () => { state.leftCollapsed = false; applySidebarSizes(); });
   q('[data-canvas-min-right]').addEventListener('click', () => { state.rightCollapsed = true; applySidebarSizes(); });
   q('[data-canvas-expand-right]').addEventListener('click', () => { state.rightCollapsed = false; applySidebarSizes(); });
 
+  q('[data-canvas-shape-search]')?.addEventListener('input', e => { state.shapeQuery = e.target.value; renderShapeLibraries(); });
   q('[data-canvas-more-shapes]').addEventListener('click', e => { e.stopPropagation(); toggleShapesPopover(e.currentTarget); });
   q('[data-canvas-dock-shapes]').addEventListener('click', e => { e.stopPropagation(); toggleShapesPopover(e.currentTarget); });
   q('[data-canvas-vault-search]').addEventListener('input', e => { state.vaultQuery = e.target.value; renderVaultList(); });
+
+  q('[data-canvas-zoom-menu-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    openToolPopover('zoom', e.currentTarget, pop => {
+      for (const pct of [50, 75, 100, 125, 150, 200]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'canvas-ctx-item';
+        b.textContent = `${pct}%`;
+        b.addEventListener('click', () => {
+          const rect = viewportEl.getBoundingClientRect();
+          const targetZoom = pct / 100;
+          const cx = rect.width / 2, cy = rect.height / 2;
+          animateCameraTo(cx - (cx - state.panX) * (targetZoom / state.zoom), cy - (cy - state.panY) * (targetZoom / state.zoom), targetZoom, 240);
+          closeToolPopover();
+        });
+        pop.append(b);
+      }
+      const hr = document.createElement('hr'); hr.className = 'canvas-ctx-sep'; pop.append(hr);
+      const fitBtn = document.createElement('button');
+      fitBtn.type = 'button'; fitBtn.className = 'canvas-ctx-item'; fitBtn.textContent = 'Fit to view';
+      fitBtn.addEventListener('click', () => { fitToView(); closeToolPopover(); });
+      pop.append(fitBtn);
+    });
+  });
+
+  q('[data-canvas-front]').addEventListener('click', bringToFront);
+  q('[data-canvas-back]').addEventListener('click', sendToBack);
+  q('[data-canvas-shadow-btn]').addEventListener('click', () => {
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    if (!node || opts.readOnly) return;
+    pushHistory();
+    if (node.shadow) delete node.shadow; else node.shadow = true;
+    patchNodeVisuals(node);
+    renderInspector();
+    emitChange();
+  });
+
+  q('[data-canvas-fill-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    if (!node || opts.readOnly) { showToast('Select a card or shape first to set its fill'); return; }
+    openToolPopover('fill', e.currentTarget, pop => {
+      const heading = document.createElement('div'); heading.className = 'canvas-ctx-heading'; heading.textContent = 'Fill color'; pop.append(heading);
+      const row = document.createElement('div'); row.className = 'canvas-insp-swatches'; row.style.padding = '4px 6px';
+      const autoBtn = document.createElement('button'); autoBtn.type = 'button'; autoBtn.className = 'canvas-ctx-item'; autoBtn.textContent = 'Auto (theme)';
+      autoBtn.addEventListener('click', () => { pushHistory(); delete node.fill; patchNodeVisuals(node); renderInspector(); emitChange(); closeToolPopover(); });
+      const noneBtn = document.createElement('button'); noneBtn.type = 'button'; noneBtn.className = 'canvas-ctx-item'; noneBtn.textContent = 'Transparent (none)';
+      noneBtn.addEventListener('click', () => { pushHistory(); node.fill = 'none'; patchNodeVisuals(node); renderInspector(); emitChange(); closeToolPopover(); });
+      for (const [key, val] of Object.entries(CANVAS_COLORS)) {
+        const sw = document.createElement('button');
+        sw.type = 'button'; sw.className = `canvas-insp-swatch ${node.fill === key ? 'is-active' : ''}`;
+        sw.style.background = val.bg; sw.style.borderColor = val.border; sw.title = val.label;
+        sw.addEventListener('click', () => { pushHistory(); node.fill = key; patchNodeVisuals(node); renderInspector(); emitChange(); closeToolPopover(); });
+        row.append(sw);
+      }
+      pop.append(row, autoBtn, noneBtn);
+    });
+  });
+
+  q('[data-canvas-stroke-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    const node = state.nodes.find(n => n.id === state.selectedNode);
+    const edge = state.edges.find(ed => ed.id === state.selectedEdge);
+    openToolPopover('stroke', e.currentTarget, pop => {
+      const heading = document.createElement('div'); heading.className = 'canvas-ctx-heading'; heading.textContent = 'Stroke / Line color'; pop.append(heading);
+      const row = document.createElement('div'); row.className = 'canvas-insp-swatches'; row.style.padding = '4px 6px';
+      for (const [key, val] of Object.entries(CANVAS_COLORS)) {
+        const sw = document.createElement('button');
+        sw.type = 'button'; sw.className = 'canvas-insp-swatch';
+        sw.style.background = val.border; sw.title = val.label;
+        sw.addEventListener('click', () => {
+          state.defaultStroke = key;
+          if (node && !opts.readOnly) { pushHistory(); node.stroke = key; patchNodeVisuals(node); renderInspector(); emitChange(); }
+          else if (edge && !opts.readOnly) { pushHistory(); edge.color = key === 'neutral' ? 'default' : key; renderEdges(); renderInspector(); emitChange(); }
+          closeToolPopover();
+        });
+        row.append(sw);
+      }
+      pop.append(row);
+      if (node && !opts.readOnly) {
+        const noneBtn = document.createElement('button'); noneBtn.type = 'button'; noneBtn.className = 'canvas-ctx-item'; noneBtn.textContent = 'No border (none)';
+        noneBtn.addEventListener('click', () => { pushHistory(); node.stroke = 'none'; patchNodeVisuals(node); renderInspector(); emitChange(); closeToolPopover(); });
+        pop.append(noneBtn);
+      }
+    });
+  });
+
+  q('[data-canvas-conn-style-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    const edge = state.edges.find(ed => ed.id === state.selectedEdge);
+    openToolPopover('conn-style', e.currentTarget, pop => {
+      const presets = [
+        { label: '→ Solid Arrow', lineStyle: 'solid', startHead: 'none', endHead: 'arrow' },
+        { label: '↔ Bi-Arrow', lineStyle: 'solid', startHead: 'arrow', endHead: 'arrow' },
+        { label: '— Plain Line', lineStyle: 'solid', startHead: 'none', endHead: 'none' },
+        { label: '⇢ Dashed Arrow', lineStyle: 'dashed', startHead: 'none', endHead: 'arrow' },
+        { label: '⋯ Dotted Arrow', lineStyle: 'dotted', startHead: 'none', endHead: 'arrow' },
+      ];
+      for (const p of presets) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'canvas-ctx-item'; b.textContent = p.label;
+        b.addEventListener('click', () => {
+          state.defaultEdgeStyle = { lineStyle: p.lineStyle, startHead: p.startHead, endHead: p.endHead };
+          if (edge && !opts.readOnly) { pushHistory(); Object.assign(edge, state.defaultEdgeStyle); renderEdges(); renderInspector(); emitChange(); }
+          else showToast(`Default connector: ${p.label}`);
+          closeToolPopover();
+        });
+        pop.append(b);
+      }
+    });
+  });
+
+  q('[data-canvas-conn-route-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    const edge = state.edges.find(ed => ed.id === state.selectedEdge);
+    openToolPopover('conn-route', e.currentTarget, pop => {
+      for (const [val, label] of [['straight', 'Straight'], ['orthogonal', 'Elbow'], ['curved', 'Curved']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'canvas-ctx-item'; b.textContent = label;
+        b.addEventListener('click', () => {
+          state.defaultRouting = val;
+          if (edge && !opts.readOnly) { pushHistory(); edge.routing = val; renderEdges(); renderInspector(); emitChange(); }
+          else showToast(`Default routing: ${label}`);
+          closeToolPopover();
+        });
+        pop.append(b);
+      }
+    });
+  });
+
+  q('[data-canvas-insert-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    openToolPopover('insert', e.currentTarget, pop => {
+      for (const [type, label] of [['system', 'System card'], ['group', 'Domain zone'], ['sticky', 'Sticky note'], ['process', 'Process box'], ['shape-text', 'Text label'], ['free-arrow', 'Draggable arrow']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'canvas-ctx-item'; b.textContent = label;
+        b.addEventListener('click', () => { addNode(type); closeToolPopover(); });
+        pop.append(b);
+      }
+    });
+  });
+
+  q('[data-canvas-table-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    if (opts.readOnly) return;
+    openToolPopover('table', e.currentTarget, pop => {
+      const wrap = document.createElement('div'); wrap.className = 'canvas-table-picker';
+      const label = document.createElement('div'); label.className = 'canvas-table-picker-label'; label.textContent = '3 × 3 Table';
+      const grid = document.createElement('div'); grid.className = 'canvas-table-picker-grid';
+      const cells = [];
+      const highlight = (maxR, maxC) => {
+        label.textContent = `${maxR} × ${maxC} Table`;
+        cells.forEach(c => c.classList.toggle('is-active', Number(c.dataset.r) <= maxR && Number(c.dataset.c) <= maxC));
+      };
+      for (let r = 1; r <= 5; r++) {
+        for (let c = 1; c <= 5; c++) {
+          const cell = document.createElement('button');
+          cell.type = 'button'; cell.className = 'canvas-table-picker-cell';
+          cell.dataset.r = String(r); cell.dataset.c = String(c);
+          cell.setAttribute('aria-label', `Insert ${r} by ${c} table`);
+          cell.addEventListener('mouseenter', () => highlight(r, c));
+          cell.addEventListener('focus', () => highlight(r, c));
+          cell.addEventListener('click', () => {
+            addNode('shape-table-header', { w: Math.max(240, c * 96), h: Math.max(120, r * 38), table: makeTableData(r, c, true) });
+            closeToolPopover();
+          });
+          cells.push(cell);
+          grid.append(cell);
+        }
+      }
+      highlight(3, 3);
+      wrap.append(label, grid);
+      pop.append(wrap);
+    });
+  });
+
+  q('[data-canvas-draw-btn]').addEventListener('click', () => {
+    if (opts.readOnly) return;
+    state.drawMode = !state.drawMode;
+    syncToolbarState();
+    if (state.drawMode) showToast('Freehand sketch enabled — drag on canvas to draw (Esc to exit)');
+  });
+
+  q('[data-canvas-arrange-btn]').addEventListener('click', e => {
+    e.stopPropagation();
+    openToolPopover('arrange', e.currentTarget, pop => {
+      const heading = document.createElement('div'); heading.className = 'canvas-ctx-heading'; heading.textContent = 'Auto-layout'; pop.append(heading);
+      for (const [mode, label] of [['horizontal', 'Horizontal Flow →'], ['vertical', 'Vertical Tree ↓'], ['grid', 'Clean Grid ⊞']]) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'canvas-ctx-item'; b.textContent = label;
+        b.addEventListener('click', () => { applyAutoLayout(mode); closeToolPopover(); });
+        pop.append(b);
+      }
+      const hr = document.createElement('hr'); hr.className = 'canvas-ctx-sep'; pop.append(hr);
+      const fit = document.createElement('button'); fit.type = 'button'; fit.className = 'canvas-ctx-item'; fit.textContent = 'Fit to view';
+      fit.addEventListener('click', () => { fitToView(); closeToolPopover(); });
+      const snap = document.createElement('button'); snap.type = 'button'; snap.className = 'canvas-ctx-item'; snap.textContent = state.snap ? '✓ Snap to 20px grid' : 'Snap to 20px grid';
+      snap.addEventListener('click', () => { state.snap = !state.snap; showToast(state.snap ? 'Grid snap enabled' : 'Grid snap disabled'); closeToolPopover(); });
+      pop.append(fit, snap);
+    });
+  });
   function zoomAroundCenter(delta) {
     const rect = viewportEl.getBoundingClientRect();
     const cx = rect.width / 2;
     const cy = rect.height / 2;
-    const nextZoom = Math.max(0.25, Math.min(2.5, state.zoom + delta));
-    state.panX = cx - (cx - state.panX) * (nextZoom / state.zoom);
-    state.panY = cy - (cy - state.panY) * (nextZoom / state.zoom);
-    state.zoom = nextZoom;
-    applyTransform();
-    emitChange();
+    const baseZoom = wheelZoomTarget ? wheelZoomTarget.zoom : state.zoom;
+    const nextZoom = Math.max(0.25, Math.min(2.5, baseZoom + delta));
+    const targetPanX = cx - (cx - state.panX) * (nextZoom / state.zoom);
+    const targetPanY = cy - (cy - state.panY) * (nextZoom / state.zoom);
+    animateCameraTo(targetPanX, targetPanY, nextZoom, 240);
   }
   q('[data-canvas-undo]').addEventListener('click', undo);
   q('[data-canvas-redo]').addEventListener('click', redo);
@@ -1557,10 +2874,16 @@ export function mountCanvasEditor(container, initialOptions) {
   listen(document, 'pointerdown', e => {
     if (!ctxMenu.hidden && !ctxMenu.contains(e.target)) closeContextMenu();
     if (!shapesPopover.hidden && !shapesPopover.contains(e.target) && !e.target.closest('[data-canvas-more-shapes], [data-canvas-dock-shapes]')) closeShapesPopover();
+    if (!toolPopover.hidden && !toolPopover.contains(e.target) && !e.target.closest('[data-canvas-topbar]')) closeToolPopover();
   });
   listen(window, 'keydown', e => {
     if (e.key === 'Shift') { state.shiftDown = true; viewportEl.classList.add('is-shift-free'); }
-    if (e.key === 'Escape') { closeContextMenu(); closeShapesPopover(); }
+    if (e.key === 'Escape') {
+      closeContextMenu();
+      closeShapesPopover();
+      closeToolPopover();
+      if (state.drawMode) { state.drawMode = false; syncToolbarState(); }
+    }
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
     if (typing) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -1598,26 +2921,43 @@ export function mountCanvasEditor(container, initialOptions) {
     if (e.key === 'Shift') { state.shiftDown = false; viewportEl.classList.remove('is-shift-free'); }
   });
 
+  lastThemeKey = currentThemeKey();
   buildArrowDefs();
   renderShapesGrid();
+  renderShapeLibraries();
+  renderScratchpad();
   renderVaultList();
   render();
 
   return {
     update(next) {
       const prevReadOnly = opts.readOnly;
+      const prevNotes = opts.notes;
       opts = { ...opts, ...next };
-      if (!isInteracting && next.data && next.updatedAt && next.updatedAt !== opts._lastAppliedAt) {
+      const themeKey = currentThemeKey();
+      const themeChanged = themeKey !== lastThemeKey;
+      lastThemeKey = themeKey;
+
+      const incomingSig = next.data ? JSON.stringify({ nodes: next.data.nodes || [], edges: next.data.edges || [] }) : '';
+      const sceneChangedExternally = Boolean(
+        !isInteracting && !settleAnimRaf && next.data && next.updatedAt &&
+        next.updatedAt !== opts._lastAppliedAt && incomingSig !== lastEmittedScene
+      );
+
+      if (next.notes !== prevNotes) renderVaultList();
+
+      if (sceneChangedExternally) {
         opts._lastAppliedAt = next.updatedAt;
         state.nodes = structuredClone(next.data.nodes || []);
         state.edges = structuredClone(next.data.edges || []);
-      }
-      renderVaultList();
-      if (prevReadOnly !== opts.readOnly) {
+        renderNodes();
+        renderEdges();
+      } else if (prevReadOnly !== opts.readOnly) {
         renderShapesGrid();
         render();
-      } else {
-        renderNodes();
+      } else if (themeChanged) {
+        buildArrowDefs();
+        for (const n of state.nodes) patchNodeVisuals(n);
         renderEdges();
       }
     },
@@ -1625,6 +2965,10 @@ export function mountCanvasEditor(container, initialOptions) {
       destroyed = true;
       clearTimeout(saveTimer);
       clearTimeout(toastTimer);
+      if (liveSyncRaf != null) { cancelAnimationFrame(liveSyncRaf); liveSyncRaf = null; }
+      if (panRaf != null) { cancelAnimationFrame(panRaf); panRaf = null; }
+      cancelCameraAnim();
+      cancelSettleAnim(false);
       clearDwellUI();
       for (const fn of cleanups) fn();
       cleanups.length = 0;
