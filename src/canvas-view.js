@@ -9,6 +9,7 @@ import {
   resolveEndpoint,
   rectsOverlap,
   autoLayoutNodes,
+  shouldApplyExternalCanvasUpdate,
 } from './canvas-model.js';
 
 const h = escapeHtml;
@@ -303,6 +304,30 @@ export function mountCanvasEditor(container, initialOptions) {
     return { ...base, bg, border, fillNone, strokeNone };
   }
 
+  let pendingPayload = null;
+  let lastAppliedAt = Number(opts.updatedAt) || 0;
+  const recentEmittedSigs = new Set();
+  const recentEmittedQueue = [];
+
+  function recordEmittedSig(sig) {
+    if (!sig) return;
+    recentEmittedSigs.add(sig);
+    recentEmittedQueue.push(sig);
+    while (recentEmittedQueue.length > 24) {
+      const oldest = recentEmittedQueue.shift();
+      if (!recentEmittedQueue.includes(oldest)) recentEmittedSigs.delete(oldest);
+    }
+  }
+
+  function flushPendingChange() {
+    if (opts.readOnly || saveTimer == null || !pendingPayload) return;
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    const toSend = pendingPayload;
+    pendingPayload = null;
+    opts.onChange?.(toSend);
+  }
+
   function emitChange(immediate = false) {
     if (opts.readOnly || destroyed) return;
     const payload = {
@@ -311,12 +336,22 @@ export function mountCanvasEditor(container, initialOptions) {
       nodes: structuredClone(state.nodes),
       edges: structuredClone(state.edges),
     };
-    lastEmittedScene = JSON.stringify({ nodes: payload.nodes, edges: payload.edges });
+    const sig = JSON.stringify({ nodes: payload.nodes, edges: payload.edges });
+    lastEmittedScene = sig;
+    recordEmittedSig(sig);
     clearTimeout(saveTimer);
+    saveTimer = null;
     if (immediate) {
+      pendingPayload = null;
       opts.onChange?.(payload);
     } else {
-      saveTimer = setTimeout(() => { if (!destroyed) opts.onChange?.(payload); }, 220);
+      pendingPayload = payload;
+      saveTimer = setTimeout(() => {
+        saveTimer = null;
+        const toSend = pendingPayload;
+        pendingPayload = null;
+        if (!destroyed && toSend) opts.onChange?.(toSend);
+      }, 220);
     }
   }
 
@@ -1849,6 +1884,11 @@ export function mountCanvasEditor(container, initialOptions) {
         const onUp = ev => {
           isInteracting = false;
           el.classList.remove('is-dragging');
+          if (liveSyncRaf != null) {
+            cancelAnimationFrame(liveSyncRaf);
+            liveSyncRaf = null;
+            pendingMovedIds = null;
+          }
           window.removeEventListener('pointermove', onMove);
           window.removeEventListener('pointerup', onUp);
           window.removeEventListener('pointercancel', onUp);
@@ -2428,6 +2468,7 @@ export function mountCanvasEditor(container, initialOptions) {
     closeShapesPopover();
     closeToolPopover();
     cancelCameraAnim();
+    cancelSettleAnim(true);
 
     if (state.drawMode && !opts.readOnly) {
       e.preventDefault();
@@ -2483,20 +2524,29 @@ export function mountCanvasEditor(container, initialOptions) {
     }
     viewportEl.classList.add('is-panning');
     const start = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
+    let panned = false;
     const onMove = ev => {
-      state.panX = start.panX + (ev.clientX - start.x);
-      state.panY = start.panY + (ev.clientY - start.y);
+      const dx = ev.clientX - start.x;
+      const dy = ev.clientY - start.y;
+      if (!panned && Math.hypot(dx, dy) > 2) {
+        panned = true;
+        isInteracting = true;
+      }
+      if (!panned) return;
+      state.panX = start.panX + dx;
+      state.panY = start.panY + dy;
       if (panRaf == null) {
         panRaf = requestAnimationFrame(() => { panRaf = null; applyTransform(); });
       }
     };
     const onUp = () => {
+      isInteracting = false;
       viewportEl.classList.remove('is-panning');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       if (panRaf != null) { cancelAnimationFrame(panRaf); panRaf = null; applyTransform(); }
-      emitChange();
+      if (panned) emitChange();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -2939,15 +2989,20 @@ export function mountCanvasEditor(container, initialOptions) {
       lastThemeKey = themeKey;
 
       const incomingSig = next.data ? JSON.stringify({ nodes: next.data.nodes || [], edges: next.data.edges || [] }) : '';
-      const sceneChangedExternally = Boolean(
-        !isInteracting && !settleAnimRaf && next.data && next.updatedAt &&
-        next.updatedAt !== opts._lastAppliedAt && incomingSig !== lastEmittedScene
-      );
+      const decision = shouldApplyExternalCanvasUpdate({
+        isInteracting,
+        isSettling: Boolean(settleAnimRaf),
+        hasPendingLocalSave: Boolean(saveTimer != null || pendingPayload || opts.hasPendingSave?.()),
+        incomingUpdatedAt: Number(next.updatedAt) || 0,
+        lastAppliedAt,
+        incomingSig,
+        recentEmittedSigs,
+      });
+      lastAppliedAt = decision.nextAppliedAt;
 
       if (next.notes !== prevNotes) renderVaultList();
 
-      if (sceneChangedExternally) {
-        opts._lastAppliedAt = next.updatedAt;
+      if (decision.apply) {
         state.nodes = structuredClone(next.data.nodes || []);
         state.edges = structuredClone(next.data.edges || []);
         renderNodes();
@@ -2962,13 +3017,14 @@ export function mountCanvasEditor(container, initialOptions) {
       }
     },
     destroy() {
+      cancelSettleAnim(true);
+      flushPendingChange();
       destroyed = true;
       clearTimeout(saveTimer);
       clearTimeout(toastTimer);
       if (liveSyncRaf != null) { cancelAnimationFrame(liveSyncRaf); liveSyncRaf = null; }
       if (panRaf != null) { cancelAnimationFrame(panRaf); panRaf = null; }
       cancelCameraAnim();
-      cancelSettleAnim(false);
       clearDwellUI();
       for (const fn of cleanups) fn();
       cleanups.length = 0;

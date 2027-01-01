@@ -385,6 +385,26 @@ export function rectsOverlap(a, b) {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+export function shouldApplyExternalCanvasUpdate({
+  isInteracting = false,
+  isSettling = false,
+  hasPendingLocalSave = false,
+  incomingUpdatedAt = 0,
+  lastAppliedAt = 0,
+  incomingSig = '',
+  recentEmittedSigs = null,
+} = {}) {
+  const incomingAt = Number.isFinite(Number(incomingUpdatedAt)) ? Number(incomingUpdatedAt) : 0;
+  const appliedAt = Number.isFinite(Number(lastAppliedAt)) ? Number(lastAppliedAt) : 0;
+  if (incomingSig && recentEmittedSigs?.has(incomingSig)) {
+    return { apply: false, nextAppliedAt: Math.max(appliedAt, incomingAt), isEcho: true };
+  }
+  if (isInteracting || isSettling || hasPendingLocalSave || !incomingSig || incomingAt <= appliedAt) {
+    return { apply: false, nextAppliedAt: appliedAt, isEcho: false };
+  }
+  return { apply: true, nextAppliedAt: incomingAt, isEcho: false };
+}
+
 export function autoLayoutNodes(nodes = [], edges = [], mode = 'horizontal') {
   const snap20 = v => Math.round(v / 20) * 20;
   const topNodes = nodes.filter(n => n && n.type !== 'group');

@@ -13,6 +13,7 @@ import {
   CANVAS_SHAPE_LIBRARIES,
   SNAP_PORTS,
   autoLayoutNodes,
+  shouldApplyExternalCanvasUpdate,
 } from '../src/canvas-model.js';
 import { withProperties, readProperties } from '../src/collections.js';
 import { buildGraph } from '../src/graph.js';
@@ -214,4 +215,59 @@ test('autoLayoutNodes arranges nodes cleanly in horizontal, vertical, and grid m
       }
     }
   }
+});
+
+test('shouldApplyExternalCanvasUpdate prevents stale updates and self-echoes from snapping moved boxes back', () => {
+  const sigInitial = '{"nodes":[{"id":"n1","x":100,"y":100}],"edges":[]}';
+  const sigDrag1 = '{"nodes":[{"id":"n1","x":240,"y":160}],"edges":[]}';
+  const sigDrag2 = '{"nodes":[{"id":"n1","x":360,"y":220}],"edges":[]}';
+  const sigRemote = '{"nodes":[{"id":"n1","x":500,"y":300}],"edges":[]}';
+  const emitted = new Set([sigDrag1]);
+
+  // Self-echo for drag 1 advances lastAppliedAt without re-rendering
+  const echo = shouldApplyExternalCanvasUpdate({
+    incomingUpdatedAt: 2000,
+    lastAppliedAt: 1000,
+    incomingSig: sigDrag1,
+    recentEmittedSigs: emitted,
+  });
+  assert.deepEqual(echo, { apply: false, nextAppliedAt: 2000, isEcho: true });
+
+  // Stale update while drag 2 is pending save never reverts the box
+  const pending = shouldApplyExternalCanvasUpdate({
+    hasPendingLocalSave: true,
+    incomingUpdatedAt: 2500,
+    lastAppliedAt: echo.nextAppliedAt,
+    incomingSig: sigInitial,
+    recentEmittedSigs: emitted,
+  });
+  assert.deepEqual(pending, { apply: false, nextAppliedAt: 2000, isEcho: false });
+
+  // Stale renderChrome update with same updatedAt after drag 2 never reverts even when idle
+  emitted.add(sigDrag2);
+  const sameTs = shouldApplyExternalCanvasUpdate({
+    incomingUpdatedAt: 2000,
+    lastAppliedAt: echo.nextAppliedAt,
+    incomingSig: sigInitial,
+    recentEmittedSigs: emitted,
+  });
+  assert.deepEqual(sameTs, { apply: false, nextAppliedAt: 2000, isEcho: false });
+
+  // Older timestamp while idle is ignored
+  const older = shouldApplyExternalCanvasUpdate({
+    incomingUpdatedAt: 1500,
+    lastAppliedAt: 2000,
+    incomingSig: sigInitial,
+    recentEmittedSigs: emitted,
+  });
+  assert.deepEqual(older, { apply: false, nextAppliedAt: 2000, isEcho: false });
+
+  // Newer genuine external update (e.g., cloud sync) while idle IS applied
+  const remote = shouldApplyExternalCanvasUpdate({
+    incomingUpdatedAt: 3000,
+    lastAppliedAt: 2000,
+    incomingSig: sigRemote,
+    recentEmittedSigs: emitted,
+  });
+  assert.deepEqual(remote, { apply: true, nextAppliedAt: 3000, isEcho: false });
 });

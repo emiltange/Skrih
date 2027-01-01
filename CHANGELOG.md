@@ -1,5 +1,9 @@
 # Changelog
 
+## Skrih 2.0.2
+
+- **Fixed Canvas Studio snap-back bug:** moving a card or shape and clicking the background no longer reverts it to its original position. Fixed self-echo `lastAppliedAt` tracking, guarded external updates while local debounced or async PNG saves are pending, sequenced async canvas PNG saves so stale renders cannot overwrite newer drags, stopped empty background clicks from emitting redundant saves, committed drop-settle animations on background click, and flushed pending edits on unmount.
+
 ## Skrih 2.0.1
 
 - **Silky Canvas Studio motion:** continuous 1:1 card/shape drag and resize with spring-settle to the 20px grid on drop, `rAF`-coalesced pan/edge updates, in-place selection and inspector patching, GPU-composited `translate3d` camera transitions for zoom/fit, spawn spring animations, and self-echo suppression on save.

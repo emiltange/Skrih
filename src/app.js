@@ -152,6 +152,8 @@ const saveIndicator = createSaveIndicator({ onChange: () => { if ($('#save-statu
 let canvasReturnNoteId = null;
 let dedicatedCanvasEditor = null;
 let dedicatedCanvasMountedId = null;
+let dedicatedCanvasSaveSeq = 0;
+let dedicatedCanvasPendingSaves = 0;
 let openTabs = [];
 let lastScrolledTab = null;
 
@@ -747,6 +749,8 @@ function renderChrome() {
     dedicatedCanvasEditor.destroy();
     dedicatedCanvasEditor = null;
     dedicatedCanvasMountedId = null;
+    dedicatedCanvasSaveSeq = 0;
+    dedicatedCanvasPendingSaves = 0;
   }
   $('#note-browser-controls').hidden = view === 'graph' || (view === 'views' && !compactViews);
   $('#views-side-navigation').hidden = !(view === 'views' && !compactViews);
@@ -1397,7 +1401,13 @@ function renderCanvasFeatureView() {
   const boards = vaultCanvases();
   const active = selectedCanvasId ? boards.find(c => c.id === selectedCanvasId) : null;
   if (!active) {
-    if (dedicatedCanvasEditor) { dedicatedCanvasEditor.destroy(); dedicatedCanvasEditor = null; dedicatedCanvasMountedId = null; }
+    if (dedicatedCanvasEditor) {
+      dedicatedCanvasEditor.destroy();
+      dedicatedCanvasEditor = null;
+      dedicatedCanvasMountedId = null;
+      dedicatedCanvasSaveSeq = 0;
+      dedicatedCanvasPendingSaves = 0;
+    }
     const allNotes = visibleNotes();
     host.innerHTML = `<div class="canvas-gallery-wrap">
       <div class="canvas-gallery-header">
@@ -1449,6 +1459,8 @@ function renderCanvasFeatureView() {
   const returnNote = canvasReturnNoteId ? notes().find(n => n.id === canvasReturnNoteId) : null;
   if (dedicatedCanvasMountedId !== active.id) {
     dedicatedCanvasEditor?.destroy();
+    dedicatedCanvasSaveSeq = 0;
+    dedicatedCanvasPendingSaves = 0;
     host.innerHTML = `
       <div class="canvas-studio-bar">
         <div class="canvas-studio-bar-group">
@@ -1500,18 +1512,33 @@ function renderCanvasFeatureView() {
       notes: visibleNotes(),
       currentNoteId: null,
       readOnly: readonly(),
+      hasPendingSave: () => dedicatedCanvasPendingSaves > 0,
       onOpenNote: targetId => openNote(targetId),
       onChange: nextScene => {
-        const current = vaultCanvases().find(c => c.id === active.id);
+        const canvasId = active.id;
+        const current = vaultCanvases().find(c => c.id === canvasId);
         if (!current || readonly()) return;
+        const seq = ++dedicatedCanvasSaveSeq;
+        dedicatedCanvasPendingSaves += 1;
         void renderCanvasSceneToPngDataUrl(nextScene, { id: current.id, title: current.title }).then(pngData => {
-          return workspace.saveCanvas({ ...current, scene: nextScene, data: pngData, updatedAt: Date.now() });
-        }).catch(err => report(err));
+          if (seq !== dedicatedCanvasSaveSeq) return;
+          const latest = vaultCanvases().find(c => c.id === canvasId);
+          if (!latest || readonly()) return;
+          return workspace.saveCanvas({ ...latest, scene: nextScene, data: pngData, updatedAt: Date.now() });
+        }).catch(err => report(err)).finally(() => {
+          dedicatedCanvasPendingSaves = Math.max(0, dedicatedCanvasPendingSaves - 1);
+        });
       },
     });
     dedicatedCanvasMountedId = active.id;
   } else {
-    dedicatedCanvasEditor?.update({ data: active.scene, updatedAt: active.updatedAt, notes: visibleNotes(), readOnly: readonly() });
+    dedicatedCanvasEditor?.update({
+      data: active.scene,
+      updatedAt: active.updatedAt,
+      notes: visibleNotes(),
+      readOnly: readonly(),
+      hasPendingSave: () => dedicatedCanvasPendingSaves > 0,
+    });
   }
 }
 function taskDialog(existing = null, defaults = {}) {
